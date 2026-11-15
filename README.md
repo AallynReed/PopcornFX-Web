@@ -1,11 +1,28 @@
-<p align="center"><img src="docs/icon.png" width="128" alt="PopcornFX-Web icon"></p>
+<div align="center">
+
+<img src="docs/icon.png" width="128" alt="PopcornFX-Web icon">
 
 # PopcornFX-Web
 
-[![License](https://img.shields.io/github/license/AallynReed/PopcornFX-Web)](LICENSE)
-[![Discord](https://img.shields.io/badge/Discord-Foxhearth-5865F2?logo=discord&logoColor=white)](https://foxhearth.com/discord)
-[![foxhearth.com](https://img.shields.io/badge/foxhearth.com-project_page-e8702a)](https://foxhearth.com/projects/popcornfx-web)
-[![Open in browser](https://img.shields.io/badge/open-in_browser-f4b042)](https://aallynreed.github.io/PopcornFX-Web/)
+<!-- Project status -->
+![GitHub Repo stars](https://img.shields.io/github/stars/AallynReed/PopcornFX-Web?style=for-the-badge&color=gold&cacheSeconds=21600)
+![GitHub last commit](https://img.shields.io/github/last-commit/AallynReed/PopcornFX-Web?style=for-the-badge&color=green&cacheSeconds=21600)
+![GitHub issues](https://img.shields.io/github/issues/AallynReed/PopcornFX-Web?style=for-the-badge&cacheSeconds=21600)
+
+<!-- Platforms -->
+![Web browser](https://img.shields.io/badge/Web_browser-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)
+
+<!-- Tech stack -->
+![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
+![WebGL](https://img.shields.io/badge/WebGL_2-990000?style=for-the-badge&logo=webgl&logoColor=white)
+
+<!-- Project meta -->
+![License](https://img.shields.io/badge/License-MIT-8A2BE2?style=for-the-badge)
+[![Discord](https://img.shields.io/badge/Discord-Foxhearth-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://foxhearth.com/discord)
+[![foxhearth.com](https://img.shields.io/badge/foxhearth.com-project_page-E8702A?style=for-the-badge)](https://foxhearth.com/projects/popcornfx-web)
+[![Open](https://img.shields.io/badge/Open-in_browser-F4B042?style=for-the-badge)](https://aallynreed.github.io/PopcornFX-Web/)
+
+</div>
 
 Play PopcornFX 1.13.5 particle effects (`.pkfx`) in the browser. Open a pack folder or drop effect files, and the viewer parses, simulates and renders them with WebGL 2. You don't need the editor, and nothing gets uploaded.
 
