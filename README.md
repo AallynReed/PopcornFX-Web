@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/icon.png" width="128" alt="PopcornFX-Web icon"></p>
+
 # PopcornFX-Web
 
 Play PopcornFX 1.13.5 particle effects (`.pkfx`) in the browser. Open a pack folder or drop effect files, and the viewer parses, simulates and renders them with WebGL 2. You don't need the editor, and nothing gets uploaded.
