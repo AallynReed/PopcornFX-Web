@@ -2,6 +2,11 @@
 
 # PopcornFX-Web
 
+[![License](https://img.shields.io/github/license/AallynReed/PopcornFX-Web)](LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-Foxhearth-5865F2?logo=discord&logoColor=white)](https://foxhearth.com/discord)
+[![foxhearth.com](https://img.shields.io/badge/foxhearth.com-project_page-e8702a)](https://foxhearth.com/projects/popcornfx-web)
+[![Open in browser](https://img.shields.io/badge/open-in_browser-f4b042)](https://aallynreed.github.io/PopcornFX-Web/)
+
 Play PopcornFX 1.13.5 particle effects (`.pkfx`) in the browser. Open a pack folder or drop effect files, and the viewer parses, simulates and renders them with WebGL 2. You don't need the editor, and nothing gets uploaded.
 
 The engine reproduces how effects look in games built on PopcornFX 1.13, down to blend modes, billboarding and turbulence noise, and was checked against the 9,382 effects that ship with Trove. It started as the VFX preview in [KiwiAPI](https://github.com/AallynReed/KiwiAPI) and is now a standalone app.
