@@ -297,6 +297,7 @@ function makeSampler(doc, obj, rng) {
     case 'CParticleSamplerShape': {
       const s = new ShapeSampler(deref(doc, obj.props.Shape), rng, doc);
       s.volume = toSym(obj.props.SampleDimensionality) === 'Volume';
+      s.vertex = toSym(obj.props.SampleDimensionality) === 'Vertex';
       s.translate = obj.props.TransformTranslate !== false;
       s.rotate = obj.props.TransformRotate !== false;
       return s;

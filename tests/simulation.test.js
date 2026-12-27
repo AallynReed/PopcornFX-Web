@@ -67,7 +67,7 @@ test('the demo effect runs cleanly, with sparks bouncing on the preview floor', 
 });
 
 test('a MESH shape samples its submesh surface, scaled by MeshScale', () => {
-  const shape = { className: 'CShapeDescriptor', props: { ShapeType: { sym: 'MESH' }, MeshResource: 'Meshes/tri.fbx', MeshScale: { ctor: 'float3', args: [2, 2, 2] } } };
+  const shape = { className: 'CShapeDescriptor', props: { ShapeType: { sym: 'MESH' }, MeshResource: 'Meshes/tri.pkmm', MeshScale: { ctor: 'float3', args: [2, 2, 2] } } };
   const s = new ShapeSampler(shape, seededRandom(3), null);
   assert.equal(s.meshResourceRef(), 'Meshes/tri.pkmm');
   s.loadMesh({ blocks: [{ positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), normals: null, indices: new Uint16Array([0, 1, 2]) }] });
@@ -77,7 +77,21 @@ test('a MESH shape samples its submesh surface, scaled by MeshScale', () => {
   }
 });
 
-test('the same pcoords land on the same point of a shape collection', () => {
+test('mesh triangles are picked by area, or by index when Fast', () => {
+  // one triangle with area 0.5 at x < 2, one with 4.5 beyond
+  const mesh = { blocks: [{ positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0, 0, 8, 0, 0, 5, 3, 0]), normals: null, indices: new Uint16Array([0, 1, 2, 3, 4, 5]) }] };
+  const small = (mode) => {
+    const s = new ShapeSampler({ className: 'CShapeDescriptor', props: { ShapeType: { sym: 'MESH' }, MeshResource: 'Meshes/two.pkmm', ...mode } }, seededRandom(3), null);
+    s.loadMesh(mesh);
+    let n = 0;
+    for (let k = 0; k < 4000; k++) if (s.samplePosition()[0] < 2) n++;
+    return n / 4000;
+  };
+  assert.ok(Math.abs(small({}) - 0.1) < 0.03);
+  assert.ok(Math.abs(small({ MeshSamplingMode: { sym: 'Fast' } }) - 0.5) < 0.03);
+});
+
+test('pcoords give the same point again on one shape, a new one on a collection', () => {
   const doc = parsePkfx(`CShapeDescriptorCollection $LOCAL$/C
 {
   SubShapes = { "$LOCAL$/A", "$LOCAL$/B", };
@@ -88,15 +102,22 @@ CShapeDescriptor $LOCAL$/A
 }
 CShapeDescriptor $LOCAL$/B
 {
-  ShapeType = BOX;
-  Position = float3(5, 0, 0);
+  ShapeType = COMPLEX_ELLIPSOID;
+  Hemisphere = true;
+  NonUniformScale = float3(1, 2, 1);
 }`);
-  const s = new ShapeSampler(doc.objects['$LOCAL$/C'], seededRandom(7), doc);
-  for (let k = 0; k < 20; k++) {
-    const pc = s.samplePCoords();
-    assert.deepEqual(s.samplePosition(pc), s.samplePosition(pc));
-    const p = s.samplePosition(pc), n = s.sampleNormal(pc);
-    // sphere points sit along their normal; box points are 5 units out
-    if (Math.abs(p[0]) < 2) assert.ok(Math.abs(p[0] - n[0]) < 1e-6 && Math.abs(p[1] - n[1]) < 1e-6);
+  const make = (id) => new ShapeSampler(doc.objects[`$LOCAL$/${id}`], seededRandom(7), doc);
+  const one = make('A'), all = make('C');
+  const a = one.samplePCoords(), b = all.samplePCoords();
+  assert.deepEqual(one.samplePosition(a), one.samplePosition(a));
+  assert.notDeepEqual(all.samplePosition(b), all.samplePosition(b));
+  // half an ellipsoid still has the normals of the whole ball
+  const half = make('B');
+  let down = 0;
+  for (let k = 0; k < 200; k++) {
+    const pc = half.samplePCoords(), p = half.samplePosition(pc), n = half.sampleNormal(pc);
+    assert.ok(p[1] >= 0 && Math.abs(Math.abs(n[1]) * 2 - p[1]) < 1e-6);
+    if (n[1] < 0) down++;
   }
+  assert.ok(down > 60);
 });
