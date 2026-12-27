@@ -65,6 +65,8 @@ export class System {
     // (La Creatura: the editor caps its legs at 10, which only the swap reproduces.)
     this.spatial = new Map();
     this._spatialNext = new Map();
+    // the engine's action clock: single precision, put right when it drifts by over 1 ms
+    this._from = this._now = this._exact = 0;
     this.nextId = 0;  // SelfIDs, and (negated) spawner-instance ids for ribbon grouping
     this.reset();
   }
@@ -87,6 +89,10 @@ export class System {
     this.dt = dt;
     this.time += dt;
     this.clock += dt;
+    this._from = this._now;
+    this._exact += f32(dt);
+    this._now = f32(this._now + f32(dt));
+    if (Math.abs(this._exact - this._now) > 1e-3) this._now = f32(this._exact);
     this.emitterDelta[0] = this.emitter[0] - this._emitterPrev[0];
     this.emitterDelta[1] = this.emitter[1] - this._emitterPrev[1];
     this.emitterDelta[2] = this.emitter[2] - this._emitterPrev[2];
@@ -94,11 +100,10 @@ export class System {
     for (const t of this._turb) t.time = this.time;
     const sp = this.spatial; this.spatial = this._spatialNext; this._spatialNext = sp; sp.clear();
 
-    for (const l of this.layers) l.spawnTick(dt);
+    for (const l of this.layers) { l._fresh = false; l.spawnTick(dt); }
     /* Events raised while layers evolve (script triggers, OnDeath, collisions) start their
        action at once: the executor runs an instance whose start time has come immediately
        (FUN_1805e81a0), so its particles spawn this frame and get their newborn evolve now. */
-    this._inFrame = true;
     for (const l of this.layers) l.update(dt, false);
     for (let pass = 0; pass < 4; pass++) {
       let any = false;
@@ -106,7 +111,6 @@ export class System {
       for (const l of this.layers) if (l._bornPending) { l._bornPending = false; any = true; l.update(dt, true); }
       if (!any) break;
     }
-    this._inFrame = false;
     let anyAlive = false, anyPending = false;
     for (const l of this.layers) {
       if (l.count > 0) anyAlive = true;
@@ -191,11 +195,10 @@ class LayerSim {
   queueEmission(spec, origin, vel0, parentSnap, rolls = new Map(), rot = null) {
     if (this.emissions.length >= MAX_EMISSIONS) return;
     const rng = this.rng;
-    let delay = 0;
-    for (const [d, rd, id] of spec.delays) {
+    const waits = spec.delays.map(([d, rd, id, own]) => {
       if (rd && !rolls.has(id)) rolls.set(id, 1 + (rng() * 2 - 1) * rd);
-      delay += d * (rd ? rolls.get(id) : 1);
-    }
+      return [d * (rd ? rolls.get(id) : 1), own];
+    });
     let dur = f32(spec.duration);
     if (isFinite(dur) && dur > 0 && spec.durationDeviation > 0) dur *= 1 + (rng() - 0.5) * spec.durationDeviation;
     let rate = spec.count;
@@ -204,16 +207,24 @@ class LayerSim {
     }
     this.emissions.push({
       id: -(++this.sys.nextId), spec, duration: dur, burst: dur === 0, rate,
-      t: -delay, age: 0,
+      waits, due: null, own: false, age: 0,
       acc: 1 - spec.firstDelay, roll: -1, emitted: 0,
       origin: origin ? [origin[0], origin[1], origin[2]] : null,
       vel0: vel0 || null,
       parentSnap: parentSnap || null,
       rot,
       flux: 1,
-      fresh: !!this.sys._inFrame,
+      fresh: true,
     });
-    if (this.sys._inFrame) this._fresh = true;
+    this._fresh = true;
+  }
+
+  // Holds an emission back for its next Delay, counted from the end of this frame.
+  _wait(e) {
+    if (!e.waits.length) return false;
+    const [delay, own] = e.waits.shift();
+    e.due = f32(this.sys._now + f32(delay)); e.own = own;
+    return true;
   }
 
   _curveI(spec) {
@@ -277,17 +288,25 @@ class LayerSim {
     return spec.fluxDiscrete ? sum : sum / f;
   }
 
-  // `freshOnly`: run just the emissions events queued during this frame's evolve, at dt 0
+  /* An action starts at once with a zero-length step: bursts appear with age 0, streams
+     begin with the next frame. A delayed one starts in the first frame that begins at or
+     after its due time; a spawner's own Delay gives it that whole frame, a folder's starts
+     its children anew, with a zero-length step. `freshOnly`: run just those queued
+     during this frame. */
   spawnTick(dt, freshOnly) {
     const done = [];
     for (const e of this.emissions) {
       if (freshOnly && !e.fresh) continue;
-      e.fresh = false;
-      const before = e.t;
-      e.t += dt;
-      if (e.t < 0) continue;
-      // the frame the emission starts in only counts from its start instant
-      const fdt = before < 0 ? e.t : dt;
+      let fdt = dt;
+      if (e.fresh) {
+        e.fresh = false;
+        if (this._wait(e)) continue;
+        fdt = 0;
+      } else if (e.due !== null) {
+        if (this.sys._from < e.due) continue;
+        e.due = null;
+        if (!e.own) { if (this._wait(e)) continue; fdt = 0; }
+      }
       const spec = e.spec;
       const lf = this._layerFlux(e);
       if (e.burst) {
