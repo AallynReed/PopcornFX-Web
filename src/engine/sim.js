@@ -431,9 +431,10 @@ class LayerSim {
     if (!sc) return true;
     const ctx = this.bindCtx(i, 0, 0);
     ctx._spawnCount = spawnCount;
+    ctx._ago = this.getAt(i, '__dt')[0];
     ctx._parent = parent;
     try { if (fn === 'run') sc.run(ctx); else sc.runFn(fn, ctx); } catch (err) { warnOnce(this, 'spawn', err); }
-    ctx._parent = null;
+    ctx._parent = null; ctx._ago = 0;
     if (ctx._dead) { this.count--; return false; }
     return true;
   }
@@ -936,7 +937,7 @@ class LayerSim {
   makeCtx() {
     const self = this;
     return {
-      _i: 0, _dt: 0, _lr: 0, _dead: false, _parent: null, _spawnCount: 0,
+      _i: 0, _dt: 0, _lr: 0, _dead: false, _parent: null, _spawnCount: 0, _ago: 0,
       getField(name) {
         if (name === 'LifeRatio') return [self._ctx._lr];
         if (name === 'dt') return [self._ctx._dt];
@@ -988,7 +989,8 @@ class LayerSim {
         const y = r - 2 * self.rng() * r, rho = Math.sqrt(Math.max(r * r - y * y, 0)), t = 2 * Math.PI * self.rng();
         return [rho * Math.cos(t), y, rho * Math.sin(t)];
       },
-      sceneField(name) { return name === 'Time' ? [self.sys.clock] : [0]; },
+      // a spawn script sees the time its particle was born, which can lie inside the frame
+      sceneField(name) { return name === 'Time' ? [self.sys.clock - self._ctx._ago] : [0]; },
       // view.direction()/position()/distance(p): the preview camera (set by the viewer)
       view(member, args) {
         const e = self.sys.camPos, t = self.sys.camTarget;

@@ -185,8 +185,8 @@ function buildLayer(ctx, desc, spawner) {
       const f = fieldIndex[name];
       if (tf && f.tf !== tf) f.tf = f.tf ? 'full' : tf;
       if (declaring && f.decl == null) {
-        f.decl = comp;
-        if (name === 'Size' && comp > f.comp) f.comp = fields.find((x) => x.name === name).comp = comp;
+        f.decl = comp; f.int = !!isInt;
+        if (comp > f.comp) f.comp = fields.find((x) => x.name === name).comp = comp;
       }
       return;
     }
