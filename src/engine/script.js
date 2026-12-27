@@ -63,14 +63,13 @@ function tokenize(src) {
     if (/[0-9]/.test(c) || (c === '.' && /[0-9]/.test(src[i + 1]))) {
       // digit swizzle after a value: `.rgb0`-style constant components (e.g. `.000x`)
       const last = toks[toks.length - 1];
-      if (c === '.' && last && (last.t === 'id' || (last.t === 'op' && last.v === ')'))) {
+      if (c === '.' && last && (last.t === 'id' || last.t === 'num' || (last.t === 'op' && last.v === ')'))) {
         let j = i + 1; while (j < n && /[0-9A-Za-z_]/.test(src[j])) j++;
         push('op', '.'); push('id', src.slice(i + 1, j)); i = j; continue;
       }
-      let j = i; while (j < n && /[0-9.eE]/.test(src[j]) || (/[+-]/.test(src[j]) && /[eE]/.test(src[j - 1]))) j++;
-      const text = src.slice(i, j);
-      let numv = Number(text);
-      if (Number.isNaN(numv)) numv = parseFloat(text) || 0; // tolerate typos like "0.5.0"
+      // one dot at most: "0.5.0" is the swizzle .0 of 0.5, so 0
+      const text = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i, i + 64))[0], numv = Number(text);
+      let j = i + text.length;
       const fsuf = j < n && (src[j] === 'f' || src[j] === 'F') && !/[A-Za-z0-9_]/.test(src[j + 1] || '');
       toks.push({ t: 'num', v: numv, int: !fsuf && !/[.eE]/.test(text) });
       if (fsuf) j++; // C float suffix

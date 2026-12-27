@@ -102,14 +102,15 @@ function findRoot(doc) {
 
 // Walk an action tree down to particle spawners, collecting each node's Delay and
 // RandomDelay (Delay * U[1-r, 1+r], rolled once per start of that node, so a folder's
-// children share its roll) down the chain as [delay, randomDelay, node id, whether it is the spawner's own].
+// children share its roll) down the chain as [delay, randomDelay, node id, whether it is the spawner's own,
+// whether it is the tree's first node].
 // WithRandomChilds children become alternatives of a random group: at reset the
 // runtime picks ONE per group (weighted) instead of firing all of them.
 function collectSpawners(doc, node, out, depth, delays, group, ctx) {
   if (!node || depth > 32) return;
   const cn = node.className;
   const d = num(node.props.Delay, 0);
-  const chain = d > 0 ? delays.concat([[d, Math.min(Math.max(num(node.props.RandomDelay, 0), 0), 1), node.id, cn === 'CActionFactoryParticleSpawnerBase']]) : delays;
+  const chain = d > 0 ? delays.concat([[d, Math.min(Math.max(num(node.props.RandomDelay, 0), 0), 1), node.id, cn === 'CActionFactoryParticleSpawnerBase', depth === 0]]) : delays;
   if (cn === 'CActionFactoryParticleSpawnerBase') {
     // an event reaching its layer through a folder gets no parent fields (FUN_1806cac90)
     out.push({ node, delays: chain, group, viaFolder: depth > 0 });
@@ -175,7 +176,10 @@ function buildLayer(ctx, desc, spawner) {
     if (fieldIndex[name]) {
       const f = fieldIndex[name];
       if (tf && f.tf !== tf) f.tf = f.tf ? 'full' : tf;
-      if (declaring && f.decl == null) f.decl = comp;
+      if (declaring && f.decl == null) {
+        f.decl = comp;
+        if (name === 'Size' && comp > f.comp) f.comp = fields.find((x) => x.name === name).comp = comp;
+      }
       return;
     }
     fieldIndex[name] = { offset: 0, comp, tf: tf || null, int: !!isInt, decl: declaring ? comp : null }; fields.push({ name, comp });

@@ -81,7 +81,7 @@ export class System {
       const spec = l.L.spawn;
       if (!spec) continue;
       if (spec.group && picks.get(spec.group.id) !== spec.group.alt) continue;
-      l.queueEmission(spec, null, null, null, rolls);
+      l.queueEmission(spec, null, null, null, rolls, null, true);
     }
   }
 
@@ -194,13 +194,13 @@ class LayerSim {
   // Start an emission of `spec` at world `origin` (null -> the moving emitter),
   // optionally seeding spawned particles with an inherited velocity and turning them by
   // `rot` (a trigger's axes). `rolls` shares each action node's random delay between
-  // the spawners one start of it reaches.
-  queueEmission(spec, origin, vel0, parentSnap, rolls = new Map(), rot = null) {
+  // the spawners one start of it reaches. `first`: the effect itself starts.
+  queueEmission(spec, origin, vel0, parentSnap, rolls = new Map(), rot = null, first = false) {
     if (this.emissions.length >= MAX_EMISSIONS) return;
     const rng = this.rng;
-    const waits = spec.delays.map(([d, rd, id, own]) => {
+    const waits = spec.delays.map(([d, rd, id, own, top]) => {
       if (rd && !rolls.has(id)) rolls.set(id, 1 + (rng() * 2 - 1) * rd);
-      return [d * (rd ? rolls.get(id) : 1), own];
+      return [d * (rd ? rolls.get(id) : 1), own, first && top];
     });
     let dur = f32(spec.duration);
     if (isFinite(dur) && dur > 0 && spec.durationDeviation > 0) dur *= 1 + (rng() - 0.5) * spec.durationDeviation;
@@ -222,11 +222,12 @@ class LayerSim {
     this._fresh = true;
   }
 
-  // Holds an emission back for its next Delay, counted from the end of this frame.
+  // Holds an emission back for its next Delay, counted from the end of this frame; the
+  // Delay of the effect's own first action counts from the frame's start.
   _wait(e) {
     if (!e.waits.length) return false;
-    const [delay, own] = e.waits.shift();
-    e.due = f32(this.sys._now + f32(delay)); e.own = own;
+    const [delay, own, top] = e.waits.shift();
+    e.due = f32((top ? this.sys._from : this.sys._now) + f32(delay)); e.own = own;
     return true;
   }
 
@@ -672,9 +673,9 @@ class LayerSim {
           flux = ev.flux.sample([ev.tile <= 1 ? Math.min(x, 1) : x - Math.floor(x)])[0];
           if (!(flux >= 1e-8)) break;
         }
-        const count = flux / ev.interval * m;
+        const count = f32(f32(flux / ev.interval) * f32(m));
         if (!(count > 1e-10 && count < 1e5)) break;
-        const acc0 = this.getAt(i, ev.accField)[0], tot = acc0 + count, n = Math.floor(tot);
+        const acc0 = this.getAt(i, ev.accField)[0], tot = f32(acc0 + count), n = Math.floor(tot);
         this.setAt(i, ev.accField, [tot - n]);
         if (!n) break;
         const child = this.sys.layers[ev.child];
@@ -954,7 +955,9 @@ class LayerSim {
         if (name === 'LifeRatio') return [self._ctx._lr];
         if (name === 'dt') return [self._ctx._dt];
         const fi = self.L.fieldIndex[name]; if (!fi) return null;
-        const v = self.getAt(self._ctx._i, name);
+        let v = self.getAt(self._ctx._i, name);
+        // Size is kept as two for the renderer, a script sees the declared width
+        if (name === 'Size') v = v.slice(0, fi.decl ?? 1);
         if (fi.int) v.i = true;
         return v;
       },
