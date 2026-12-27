@@ -79,3 +79,7 @@ test('the rarer intrinsics', () => {
   assert.deepEqual(out('Out = accurate.exp2(3);'), [8]);
   assert.deepEqual(out('Out = fast.linear2srgb(float4(0, 0, 0, 0.5));'), [0, 0, 0, 0.5]);
 });
+
+test('a constant wins over a local of its name', () => {
+  assert.ok(Math.abs(out('float phi = 2.5; Out = phi;')[0] - 1.618034) < 1e-6);
+});

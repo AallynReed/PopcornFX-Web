@@ -366,8 +366,9 @@ function evalExpr(e, ctx, locals, st) {
   throw new Error('script: bad node ' + e.k);
 }
 function evalId(name, ctx, locals) {
+  // a constant wins over a local of its name: `float phi = ...` still reads the golden ratio
+  if (name in CONSTS && !(ctx.hasField && ctx.hasField(name))) return CONSTS[name].slice();
   if (locals.has(name)) return locals.get(name);
-  if (name in CONSTS) return CONSTS[name].slice();
   const f = ctx.getField(name);
   if (f) return f;
   const a = ctx.attribute ? ctx.attribute(name) : null;
