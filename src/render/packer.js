@@ -75,9 +75,9 @@ function boundsCenter(ls, field) {
   return x0 <= x1 ? [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2] : [0, 0, 0];
 }
 
-// TextureID -> atlas frame, clamped the way CBillboarder::FillTexcoordsFromAtlas does
+// TextureID -> atlas frame; a negative one is the first
 function atlasFrame(tid, alen) {
-  let f = Math.abs(tid); if (!isFinite(f)) f = 0;
+  let f = Math.max(tid, 0); if (!isFinite(f)) f = 0;
   return Math.min(f, alen - 1);
 }
 function frameRect(r, f, alen) {
@@ -313,14 +313,14 @@ export class FramePacker {
       });
       for (let k = 0; k + 1 < E.length && o < cap; k++) {
         const a = E[k], b = E[k + 1];
+        // a simple piece with a U field has the second particle's part of the picture, but for the very first
+        const rc = readU && !r.correct && o ? b.rc : a.rc;
         let uv;
         if (readU) {
           // [a+, a-, b+, b-]
-          const f = (t) => (r.flipU ? 1 - t : t);
-          const v0 = r.flipV ? 1 : 0, v1 = 1 - v0;
-          uv = r.rotateTexture
-            ? [[0, 1 - a.t], [1, 1 - a.t], [0, 1 - b.t], [1, 1 - b.t]]
-            : [[f(a.t), v0], [f(a.t), v1], [f(b.t), v0], [f(b.t), v1]];
+          const at = row.map((j) => RIB_CORNER[j]), axis = r.rotateTexture ? 1 : 0;
+          const long = r.rotateTexture ? at[2][1] - at[1][1] : at[3][0] - at[0][0];
+          uv = [a.t, a.t, b.t, b.t].map((t, c) => { const p = at[c % 2].slice(); p[axis] += t * long; return p; });
         } else uv = row.map((j) => RIB_CORNER[j]);
         if (r.correct) {
           /* CRibbonBillboarder UVFactors (FUN_1808abff0) over v0 a+, v1 a-, v2 b+, v3 b-:
@@ -333,11 +333,10 @@ export class FramePacker {
             const d = b.t - a.t;
             s = r.rotateTexture ? [sU, d * sV, oU, a.t * sV + oV] : [d * sU, sV, a.t * sU + oU, oV];
           } else s = [sU, sV, oU, oV];
-          const rc = a.rc;
           so = rc ? [s[0] * (rc[2] - rc[0]), s[1] * (rc[3] - rc[1]), rc[0] + s[2] * (rc[2] - rc[0]), rc[1] + s[3] * (rc[3] - rc[1])] : s;
         }
-        push(a.P, uv[0][0], uv[0][1], a.col, a.cur, a.rc, 0); push(a.M, uv[1][0], uv[1][1], a.col, a.cur, a.rc, 1); push(b.P, uv[2][0], uv[2][1], b.col, b.cur, a.rc, 2);
-        push(a.M, uv[1][0], uv[1][1], a.col, a.cur, a.rc, 1); push(b.M, uv[3][0], uv[3][1], b.col, b.cur, a.rc, 3); push(b.P, uv[2][0], uv[2][1], b.col, b.cur, a.rc, 2);
+        push(a.P, uv[0][0], uv[0][1], a.col, a.cur, rc, 0); push(a.M, uv[1][0], uv[1][1], a.col, a.cur, rc, 1); push(b.P, uv[2][0], uv[2][1], b.col, b.cur, rc, 2);
+        push(a.M, uv[1][0], uv[1][1], a.col, a.cur, rc, 1); push(b.M, uv[3][0], uv[3][1], b.col, b.cur, rc, 3); push(b.P, uv[2][0], uv[2][1], b.col, b.cur, rc, 2);
       }
     }
     if (!o) return;
