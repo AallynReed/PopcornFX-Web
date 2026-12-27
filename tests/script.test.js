@@ -63,3 +63,19 @@ test('kill() and unknown functions', () => {
 test('rejects a script that does not parse', () => {
   assert.throws(() => compileScript('function void Eval() { Life = rand(0.5, 1.0; }'));
 });
+
+test('number slips are read like the engine reads them', () => {
+  assert.deepEqual(out('Out = 1 + 0.5.0;'), [1], '"0.5.0" is the swizzle .0');
+  assert.deepEqual(out('Out = max(0.5e, 0.25);'), [0.5]);
+});
+
+test('the rarer intrinsics', () => {
+  assert.deepEqual(out('Out = step(1, float3(0, 1, 2));'), [1, 1, 0]);
+  assert.deepEqual(out('Out = within(float3(0, 1, 3), 1, 2);'), [0, 1, 0]);
+  assert.deepEqual(out('Out = discretize(7.4, 2);'), [8]);
+  assert.deepEqual(out('Out = reflect(float2(1, -1), float2(0, 1));'), [1, 1]);
+  assert.deepEqual(out('Out = remap(5, 0, 10, 1, 3);'), [2]);
+  assert.deepEqual(out('Out = safe_normalize(float3(0), float3(0, 1, 0));'), [0, 1, 0]);
+  assert.deepEqual(out('Out = accurate.exp2(3);'), [8]);
+  assert.deepEqual(out('Out = fast.linear2srgb(float4(0, 0, 0, 0.5));'), [0, 0, 0, 0.5]);
+});
