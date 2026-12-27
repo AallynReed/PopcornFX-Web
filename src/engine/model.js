@@ -612,7 +612,7 @@ function declareRendererFields(doc, node, addField, fieldIndex, depth = 0) {
       return;
     }
     case 'CParticleRenderer_Mesh':
-      addField(s(p.MeshIdField, ''), 1);
+      addField(s(p.MeshIdField, 'MeshId'), 1);
       addField(s(p.PositionField, 'Position'), 3, 'full');
       addField(s(p.PositionOffsetField, ''), 3);
       addField(s(p.ForwardAxisField, ''), 3, 'rotate');
@@ -650,7 +650,7 @@ function dissolveWidth(v) {
   return m ? parseFloat(m[1]) : 0;
 }
 
-function collectRenderers(doc, node, out, fieldIndex, depth = 0) {
+function collectRenderers(doc, node, out, fieldIndex, depth = 0, meshIndex = null) {
   if (!node || depth > 8) return;
   if (node.className === 'CParticleRenderer_List') {
     for (const ref of node.props.Renderers || []) collectRenderers(doc, deref(doc, ref), out, fieldIndex, depth + 1);
@@ -722,7 +722,10 @@ function collectRenderers(doc, node, out, fieldIndex, depth = 0) {
   }
   if (node.className === 'CParticleRenderer_Mesh') {
     // Real .pkmm geometry (decoded client-side); box proxy if the mesh is missing.
-    const md = deref(doc, (node.props.Meshes || [])[0]);
+    // With several meshes the MeshId field picks one per particle.
+    const meshes = node.props.Meshes || [];
+    if (meshes.length > 1 && meshIndex === null) { meshes.forEach((_, k) => collectRenderers(doc, node, out, fieldIndex, depth, k)); return; }
+    const md = deref(doc, meshes[meshIndex ?? 0]);
     const mp = md ? md.props : {};
     // colour reaches a mesh only through a "DiffuseColor = <field>" material mapping
     let colorField = null;
@@ -733,6 +736,7 @@ function collectRenderers(doc, node, out, fieldIndex, depth = 0) {
     out.push({
       kind: 'mesh',
       mesh: mp.Mesh || null,
+      meshIdField: fieldName(node.props.MeshIdField, 'MeshId'), meshIndex: meshIndex ?? 0, meshCount: meshes.length,
       subMesh: num(mp.SubMeshId, -1),   // -1 draws every submesh
       diffuse: mp.Diffuse || null,
       material: toSym(mp.Material) || 'Solid',
@@ -749,6 +753,7 @@ function collectRenderers(doc, node, out, fieldIndex, depth = 0) {
       rotationAxisAngleField: fieldName(node.props.RotationAxisAngleField, null),
       staticOrientation: toNums(node.props.StaticOrientationOffset) || null,   // euler degrees
       staticPosition: toNums(node.props.StaticPositionOffset) || null,
+      positionOffsetField: fieldName(node.props.PositionOffsetField, null),
       drawOrder: num(node.props.DrawOrder, 0),
     });
     return;

@@ -240,12 +240,14 @@ export class FramePacker {
     for (let i = 0; i < n && o + MESH_FLOATS_PER_INSTANCE <= mbuf.length; i++) {
       const p = ls.getAt(i, r.positionField);
       if (!isFinite(p[0]) || !isFinite(p[1]) || !isFinite(p[2])) continue;
+      if (r.meshCount > 1 && (Math.min(Math.max(ls.getAt(i, r.meshIdField)[0], 0), r.meshCount - 0.5) | 0) !== r.meshIndex) continue;
       meshBasis(ls, i, r, BASIS, ROT);
       // a "DiffuseColor = <field>" mapping replaces DiffuseColor rather than tinting it (FUN_14048ff80)
       const col = r.colorField && ls.field(r.colorField) ? ls.getAt(i, r.colorField) : r.diffuseColor;
       let px = p[0], py = p[1], pz = p[2];
-      if (r.staticPosition) {
-        const [a, b, c] = r.staticPosition;
+      const off = r.positionOffsetField && ls.field(r.positionOffsetField) ? ls.getAt(i, r.positionOffsetField) : null;
+      if (r.staticPosition || off) {
+        const [a, b, c] = add(r.staticPosition || [0, 0, 0], off || [0, 0, 0]);
         px += ROT[0] * a + ROT[1] * b + ROT[2] * c;
         py += ROT[3] * a + ROT[4] * b + ROT[5] * c;
         pz += ROT[6] * a + ROT[7] * b + ROT[8] * c;
