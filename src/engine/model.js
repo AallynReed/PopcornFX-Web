@@ -60,6 +60,14 @@ export function buildEffect(doc, rng, { warn = consoleWarn } = {}) {
       const ty = toSym(a.props.AttributeType) || 'float', isInt = /^int/.test(ty);
       const v = (toNums(isInt ? a.props.DefaultValueI4 : a.props.DefaultValueF4) || []).slice(0, FIELD_COMP[ty] || 1);
       while (v.length < (FIELD_COMP[ty] || 1)) v.push(0);
+      // the declared limits hold for the default too (Trove: a default of 0 with a minimum of 1)
+      const limit = (has, name, f) => {
+        if (a.props[has] !== true) return;
+        const to = toNums(a.props[name + (isInt ? 'I4' : 'F4')]) || [];
+        v.forEach((x, k) => { v[k] = f(x, to[k] ?? 0); });
+      };
+      limit('HasMin', 'MinValue', Math.max);
+      limit('HasMax', 'MaxValue', Math.min);
       if (isInt) v.i = true;
       attributes[a.props.AttributeName] = v;
     }
