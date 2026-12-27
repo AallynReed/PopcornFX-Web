@@ -77,6 +77,7 @@ export function buildEffect(doc, rng, { warn = consoleWarn } = {}) {
   // (trail spawner-evolvers and events). Layers reference children BY INDEX, so a
   // parent particle can spawn into its child layer at runtime.
   const ctx = { doc, rng, warn, globalSamplers, attributes, layers: [], indexByDesc: new Map(), groupCount: 0 };
+  ctx.ownFrames = doc.order.some((id) => doc.objects[id].className === 'CParticleEvolver_Localspace' && doc.objects[id].props.UseEffectTransforms === false);
   const rootSpawners = [];
   collectSpawners(doc, deref(doc, root.props.OnSpawn), rootSpawners, 0, [], null, ctx);
   for (const sp of rootSpawners) ensureLayer(ctx, deref(doc, sp.node.props.Descriptor), sp);
@@ -193,6 +194,7 @@ function buildLayer(ctx, desc, spawner) {
     fieldIndex[name] = { offset: 0, comp, tf: tf || null, int: !!isInt, decl: declaring ? comp : null }; fields.push({ name, comp });
   };
   for (const [name, comp] of Object.entries(BUILTINS)) addField(name, comp);
+  if (ctx.ownFrames) addField('__own', 13);
   declaring = true;
   for (const ref of desc.props.CustomFields || []) {
     const f = deref(doc, ref); if (!f) continue;
@@ -277,12 +279,18 @@ function buildLayer(ctx, desc, spawner) {
     isChild: !spawner,
     fields, fieldIndex, stride,
     prevFields: [...prevFields].map(([name, pos]) => [pos, name]),   // [positionField, "__prev:<field>"]
-    samplers, spawnScript, evolvers, events, renderers, endsInFull,
+    samplers, spawnScript, evolvers, events, renderers, endsInFull, carried: carries(evolvers) === true,
     // PostEval runs after placement and inherited velocity (FUN_1807323f0)
     postEval: !!(spawnScript && spawnScript.prog.entry === 'Eval' && spawnScript.prog.funcs.has('PostEval')),
     spawn: spawner ? spawnSpec(ctx, spawner) : null,
     inheritVelocity: num(desc.props.InheritInitialVelocity, 0),
   };
+}
+
+// whether the last Localspace takes its particles along with the emitter
+function carries(list) {
+  const space = list.filter((e) => e.type === 'localspace').pop();
+  return space ? carries(space.children) ?? space.enterCur !== space.leaveCur : null;
 }
 
 function addSampler(doc, obj, into, rng) {
@@ -450,7 +458,7 @@ function buildEvolver(lc, ev, out) {
         enterCur: toSym(ev.props.ModeEnter) === 'WorldToLocal_Current',
         leaveCur: toSym(ev.props.ModeLeave) !== 'LocalToWorld_Previous',
         // UseEffectTransforms=false means the spawner's transforms: a root spawner shares
-        // the effect's live ones (FUN_180722120), a child layer's are static
+        // the effect's live ones (FUN_180722120), an event's are where it happened
         spawnerTf: ev.props.UseEffectTransforms === false,
         translate: ev.props.TransformTranslate !== false,
         rotate: ev.props.TransformRotate !== false,

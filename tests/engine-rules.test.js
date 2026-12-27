@@ -151,3 +151,42 @@ test('Localspace takes the alpha of a Color that turns', () => {
   turning.step(3);
   assert.deepEqual(turning.system.layers[0].getAt(0, 'Color'), [1, 1, 1, 0]);
 });
+
+test('a stream spreads over the emitter\'s way, unless a Localspace carries it', () => {
+  const both = (evolvers) => {
+    const { system, step } = start('Go', spawner('Go', 'A', 'SpawnCount = 240;\nInfinite = true;'), layer('A', { spawn: 'Life = 9;', evolvers }), obj('CParticleEvolver_Localspace', 'Local'));
+    step();
+    system.emitter[0] = 1; step();
+    return Array.from({ length: system.layers[0].count }, (_, i) => system.layers[0].getAt(i, 'Position')[0]);
+  };
+  const free = both([]), carried = both(['Local']);
+  assert.ok(new Set(free).size > 2 && Math.min(...free) < 0.5);
+  assert.ok(carried.length > 2 && carried.every((x) => x === 1));
+});
+
+test('a root particle inherits no speed from a moving emitter', () => {
+  const { system, step } = start('Go', spawner('Go', 'A', 'SpawnCount = 60;\nInfinite = true;'),
+    layer('A', { spawn: 'Life = 9;' }).replace('SpawnEvaluator', 'InheritInitialVelocity = 1;\nSpawnEvaluator'));
+  step(); system.emitter[0] = 1; step(2);
+  assert.ok(system.layers[0].count);
+  assert.deepEqual(system.layers[0].getAt(0, 'Velocity'), [0, 0, 0]);
+});
+
+test('Localspace without the effect\'s transforms works where the event happened', () => {
+  const { system, step } = start('Go', spawner('Go', 'A', 'SpawnCount = 1;'),
+    layer('A', { spawn: 'Life = 0.025; Position = float3(5, 6, 7); Velocity = float3(1, 0, 0);', fields: { Velocity: 'float3' }, events: { OnDeath: 'Child' } }),
+    spawner('Child', 'B', 'SpawnCount = 1;'), layer('B', { spawn: 'Life = 9;', evolvers: ['Local'] }),
+    obj('CParticleEvolver_Localspace', 'Local', `UseEffectTransforms = false;\nChildList = ${list(['Put'])};`), script('Put', 'Position = float3(0, 2, 3);'));
+  step(6);
+  // local Z is the parent's direction, +X
+  system.layers[1].getAt(0, 'Position').forEach((x, k) => near(x, [8, 8, 7][k]));
+});
+
+test('a last partial step is not carried once more', () => {
+  const { system, step } = start('Go', spawner('Go', 'A', 'SpawnCount = 1;'),
+    layer('A', { spawn: 'Life = 0.04;', evolvers: ['Local'], events: { OnDeath: 'Child' } }), obj('CParticleEvolver_Localspace', 'Local'),
+    spawner('Child', 'B', 'SpawnCount = 1;'), layer('B', { spawn: 'Life = 9;' }));
+  for (let k = 0; k < 6; k++) { system.emitter[0] = k; step(); }
+  // carried in the second and third frame, dead in the fourth
+  assert.equal(system.layers[1].getAt(0, 'Position')[0], 2);
+});

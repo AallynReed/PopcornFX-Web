@@ -163,6 +163,27 @@ class LayerSim {
       this.setAt(i, n, [x * r0[0] + y * r1[0] + z * r2[0], x * r0[1] + y * r1[1] + z * r2[1], x * r0[2] + y * r1[2] + z * r2[2], 0]);
     }
   }
+  // Where the event that led to particle i happened, as rows X, Y, Z and place; null when
+  // the spawner stands where the effect does
+  ownFrame(i) {
+    if (!this.field('__own')) return null;
+    const v = this.getAt(i, '__own');
+    return v[0] ? [1, 4, 7, 10].map((k) => [v[k], v[k + 1], v[k + 2]]) : null;
+  }
+  intoFrame(i, ev, [x, y, z, p]) {
+    const at = (r) => -(p[0] * r[0] + p[1] * r[1] + p[2] * r[2]);
+    this.outOfFrame(i, ev, [[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]], [at(x), at(y), at(z)]]);
+  }
+  outOfFrame(i, ev, [r0, r1, r2, p]) {
+    const moved = ev.translate ? this.tfFields() : [], turned = ev.rotate ? this.rotFields() : [];
+    for (const n of new Set([...turned, ...moved])) {
+      const v = this.getAt(i, n), [x, y, z] = v;
+      if (turned.includes(n)) for (let k = 0; k < 3; k++) v[k] = x * r0[k] + y * r1[k] + z * r2[k];
+      if (moved.includes(n)) for (let k = 0; k < 3; k++) v[k] += p[k];
+      this.setAt(i, n, v);
+    }
+  }
+
   // Spawn frame of an oriented trail's child, from the parent's axes
   spawnBasis(i, ev) {
     const axis = (n) => { const fi = n && this.field(n); return fi && fi.comp >= 3 && (fi.decl != null || n === 'Position') ? this.getAt(i, n) : null; };
@@ -386,22 +407,20 @@ class LayerSim {
     if (this.count >= MAX) return;
     const i = this._newParticle(lr, sEC, sAge, preAge, e.id);
     e.emitted++;
+    if (e.origin && this.field('__own')) this.setAt(i, '__own', [1, ...(e.rot || STILL).flat(), ...e.origin]);
     const parent = e.parentSnap ? { snap: e.parentSnap } : null, spawnCount = e.spec.count * e.flux;
     if (!this._spawnScript(i, 'run', parent, spawnCount)) return;
-    // place: at the emission origin (event position), else along the emitter's motion
+    // place: at the emission origin (event position), else along the emitter's motion,
+    // unless a Localspace carries the layer along
     let base = e.origin;
     if (!base) {
-      const m = this.sys.emitter, d = this.sys.emitterDelta, back = e.spec.interpolate ? 1 - lerpT : 0;
+      const m = this.sys.emitter, d = this.sys.emitterDelta, back = e.spec.interpolate && !this.L.carried ? 1 - lerpT : 0;
       base = [m[0] - d[0] * back, m[1] - d[1] * back, m[2] - d[2] * back];
     }
     if (e.rot) this.rotateTf(i, e.rot);
     this.offsetTf(i, base);   // spawn-script positions are relative to the spawn point
-    let vel0 = e.vel0;
-    // a root spawn inherits the emitter's own velocity (the spawner transforms' velocity)
-    if (!vel0 && !e.origin && this.L.inheritVelocity && this.sys.dt > 0) {
-      const d = this.sys.emitterDelta, f = this.L.inheritVelocity / this.sys.dt;
-      if (d[0] || d[1] || d[2]) vel0 = [d[0] * f, d[1] * f, d[2] * f];
-    }
+    // Trove never tells an effect how fast it moves, so a root spawn inherits nothing
+    const vel0 = e.vel0;
     if (vel0) {
       const v = this.getAt(i, 'Velocity');
       this.setAt(i, 'Velocity', [v[0] + vel0[0], v[1] + vel0[1], v[2] + vel0[2]]);
@@ -415,6 +434,7 @@ class LayerSim {
     if (this.count >= MAX) return;
     const i = this._newParticle(lr, seq, sAge, preAge, parentLS ? parentLS.getAt(parentIdx, '__sid')[0] : 0);
     const parent = { ls: parentLS, i: parentIdx };
+    if (parentLS && this.field('__own')) this.setAt(i, '__own', parentLS.getAt(parentIdx, '__own'));
     if (!this._spawnScript(i, 'run', parent, 0)) return;
     if (rot) this.rotateTf(i, rot);
     this.offsetTf(i, pos);
@@ -506,7 +526,9 @@ class LayerSim {
         if (L.endsInFull) {
           const rest = Math.max(0, (1 - lifeRatio) * life + pdt);
           this.setAt(i, 'Age', [life]); this.setAt(i, '__lr', [1]);
+          this._last = true;
           this.runEvolvers(L.evolvers, i, rest, 1, this.bindCtx(i, rest, 1));
+          this._last = false;
           this.fireEvent('OnDeath', i);
         }
         this.kill(i); i--; continue;
@@ -685,11 +707,20 @@ class LayerSim {
       case 'localspace': {
         // CParticleKernelCPU_Evolver_Localspace: the viewer only translates the emitter, so
         // local = world - E(enter), children run on local values, world = local + E(leave).
-        // E(Previous) is last frame's emitter; newborns always enter with Current.
-        const enterCur = ev.enterCur || this.getAt(i, '__born')[0] > 0;
+        // E(Previous) is last frame's emitter; newborns and a last partial step always
+        // enter with Current.
+        const enterCur = ev.enterCur || this._last || this.getAt(i, '__born')[0] > 0;
         // the matrix leaves nothing of the fourth part of a float4 that turns: such a Color loses its alpha
         if (ev.rotate && (ev.children.length || enterCur !== ev.leaveCur)) for (const n of this.wideRotFields()) { const v = this.getAt(i, n); v[3] = 0; this.setAt(i, n, v); }
-        if (!ev.translate || (ev.spawnerTf && this.L.isChild)) { if (ev.children.length) this.runEvolvers(ev.children, i, dt, lifeRatio, ctx); break; }
+        const own = ev.spawnerTf && this.ownFrame(i);
+        if (own) {
+          if (!ev.children.length) break;
+          this.intoFrame(i, ev, own);
+          this.runEvolvers(ev.children, i, dt, lifeRatio, ctx);
+          this.outOfFrame(i, ev, own);
+          break;
+        }
+        if (!ev.translate) { if (ev.children.length) this.runEvolvers(ev.children, i, dt, lifeRatio, ctx); break; }
         const E = this.sys.emitter, d = this.sys.emitterDelta;
         const ex = enterCur ? 0 : d[0], ey = enterCur ? 0 : d[1], ez = enterCur ? 0 : d[2];
         const lx = ev.leaveCur ? 0 : d[0], ly = ev.leaveCur ? 0 : d[1], lz = ev.leaveCur ? 0 : d[2];
@@ -1044,6 +1075,7 @@ function pickAlternatives(specs, rng) {
   return picks;
 }
 
+const STILL = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 /* Spawn frames, rows = where local X, Y, Z land. `facing`: Z = front (world Z when it has
    no length); with an up axis X = normalize(cross(up, Z)), else Y = world Y minus its part
    along Z, with Z nudged by 0.01 so a vertical front still resolves. `standing`: Y = up. */
