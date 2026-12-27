@@ -138,7 +138,7 @@ class LayerSim {
   tfFields() {
     return this._tfFields || (this._tfFields = this.L.fields.map((f) => f.name).filter((n) => {
       const fi = this.L.fieldIndex[n];
-      return n === 'Position' || (fi.comp >= 3 && (fi.tf === 'full' || fi.tf === 'translate'));
+      return n === 'Position' || (fi.comp === 3 && (fi.tf === 'full' || fi.tf === 'translate'));
     }));
   }
   offsetTf(i, o) {
@@ -153,11 +153,14 @@ class LayerSim {
       return n === 'Position' || (fi.comp >= 3 && (fi.tf === 'full' || fi.tf === 'rotate'));
     }));
   }
+  wideRotFields() {
+    return this._wideRotFields || (this._wideRotFields = this.rotFields().filter((n) => this.L.fieldIndex[n].comp === 4));
+  }
   // rows r0, r1, r2 are where local X, Y, Z land
   rotateTf(i, [r0, r1, r2]) {
     for (const n of this.rotFields()) {
       const v = this.getAt(i, n), x = v[0] || 0, y = v[1] || 0, z = v[2] || 0;
-      this.setAt(i, n, [x * r0[0] + y * r1[0] + z * r2[0], x * r0[1] + y * r1[1] + z * r2[1], x * r0[2] + y * r1[2] + z * r2[2]]);
+      this.setAt(i, n, [x * r0[0] + y * r1[0] + z * r2[0], x * r0[1] + y * r1[1] + z * r2[1], x * r0[2] + y * r1[2] + z * r2[2], 0]);
     }
   }
   // Spawn frame of an oriented trail's child, from the parent's axes
@@ -683,9 +686,11 @@ class LayerSim {
         // CParticleKernelCPU_Evolver_Localspace: the viewer only translates the emitter, so
         // local = world - E(enter), children run on local values, world = local + E(leave).
         // E(Previous) is last frame's emitter; newborns always enter with Current.
+        const enterCur = ev.enterCur || this.getAt(i, '__born')[0] > 0;
+        // the matrix leaves nothing of the fourth part of a float4 that turns: such a Color loses its alpha
+        if (ev.rotate && (ev.children.length || enterCur !== ev.leaveCur)) for (const n of this.wideRotFields()) { const v = this.getAt(i, n); v[3] = 0; this.setAt(i, n, v); }
         if (!ev.translate || (ev.spawnerTf && this.L.isChild)) { if (ev.children.length) this.runEvolvers(ev.children, i, dt, lifeRatio, ctx); break; }
         const E = this.sys.emitter, d = this.sys.emitterDelta;
-        const enterCur = ev.enterCur || this.getAt(i, '__born')[0] > 0;
         const ex = enterCur ? 0 : d[0], ey = enterCur ? 0 : d[1], ez = enterCur ? 0 : d[2];
         const lx = ev.leaveCur ? 0 : d[0], ly = ev.leaveCur ? 0 : d[1], lz = ev.leaveCur ? 0 : d[2];
         const tf = this.tfFields();

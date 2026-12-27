@@ -453,6 +453,7 @@ function buildEvolver(lc, ev, out) {
         // the effect's live ones (FUN_180722120), a child layer's are static
         spawnerTf: ev.props.UseEffectTransforms === false,
         translate: ev.props.TransformTranslate !== false,
+        rotate: ev.props.TransformRotate !== false,
       });
       break;
     }
