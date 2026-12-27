@@ -119,3 +119,35 @@ test('MeshId picks the mesh of each particle, and an offset field moves it', () 
   assert.deepEqual(items.map((d) => d.count), [2, 3]);   // ids -1 and 0, then 1, 2 and 3
   assert.equal(items[0].instances[10], 2);
 });
+
+test('a spawn script reads the time its particle was born', () => {
+  const { system, step } = start('Go', spawner('Go', 'A', 'SpawnCount = 60;\nInfinite = true;'),
+    layer('A', { spawn: 'Life = 9; T = scene.Time;', fields: { T: 'float' } }));
+  step(5);
+  const l = system.layers[0];
+  assert.ok(l.count > 3);
+  for (let i = 0; i < l.count; i++) near(l.getAt(i, 'T')[0], 5 * DT - ages(l)[i]);
+});
+
+test('a Rotation declared as float3 keeps its three angles', () => {
+  const { system, step } = start('Go', spawner('Go', 'A', 'SpawnCount = 1;'), layer('A', { spawn: 'Rotation = float3(1, 2, 3);', fields: { Rotation: 'float3' } }));
+  step();
+  assert.deepEqual(system.layers[0].getAt(0, 'Rotation'), [1, 2, 3]);
+});
+
+test('a stream for a total count emits all of it', () => {
+  const { system, step } = start('Go', spawner('Go', 'A', 'SpawnCount = 15;\nSpawnCountMode = TotalParticleCount;\nDurationInSeconds = 0.15;\nFirstSpawnDelay = 1;'), layer('A', { spawn: 'Life = 9;' }));
+  step(30);
+  assert.equal(system.layers[0].count, 15);
+});
+
+test('Localspace takes the alpha of a Color that turns', () => {
+  const { system, step } = start('Go', spawner('Go', 'A', 'SpawnCount = 1;'), layer('A', { spawn: 'Color = float4(1, 1, 1, 1);', evolvers: ['Local'] }),
+    obj('CParticleEvolver_Localspace', 'Local'));
+  step(2);
+  assert.equal(system.layers[0].getAt(0, 'Color')[3], 1);
+  const text = layer('A', { spawn: 'Color = float4(1, 1, 1, 1);', fields: { Color: 'float4' }, evolvers: ['Local'] }).replace('FieldType = float4;', 'FieldType = float4;\nTransformFilter = rotate;');
+  const turning = start('Go', spawner('Go', 'A', 'SpawnCount = 1;'), text, obj('CParticleEvolver_Localspace', 'Local'));
+  turning.step(3);
+  assert.deepEqual(turning.system.layers[0].getAt(0, 'Color'), [1, 1, 1, 0]);
+});
