@@ -188,7 +188,7 @@ class LayerSim {
     if (isFinite(dur) && dur > 0 && spec.durationDeviation > 0) dur *= 1 + (rng() - 0.5) * spec.durationDeviation;
     let rate = spec.count;
     if (!spec.infinite && spec.totalMode && dur > 0) {
-      rate = spec.fluxCurve && spec.fluxCurve.integral ? spec.count * this._curveI(spec) / dur : spec.count / dur;
+      rate = spec.fluxCurve && spec.fluxCurve.integral ? spec.count * this._curveI(spec) / dur : spec.count * f32(1 / dur);
     }
     this.emissions.push({
       id: -(++this.sys.nextId), spec, duration: dur, burst: dur === 0, rate,
@@ -311,17 +311,17 @@ class LayerSim {
         // single precision, as in the engine: it decides whether a particle due at the
         // very end of the emission still comes
         const cf = f32(f32(this._attrFlux(spec) * lf * f32(this._curveFlux(e, fdt))) * f32(e.rate));
-        const rem = f32(Math.min(fdt, e.duration - e.age));
+        const time = f32(fdt), rem = Math.min(time, f32(e.duration - e.age));
         if (cf > 1e-10 && rem > 0) {
-          const iv = fdt / cf;
+          const iv = f32(time / cf);
           const emit = (tk) => {
-            const lr = isFinite(e.duration) ? (tk + e.age) / e.duration : 0;
-            this.spawnFrom(e, lr, e.emitted, tk + e.age, fdt - tk, tk / fdt);
+            const age = f32(tk + e.age), lr = f32(age * f32(1 / e.duration));
+            this.spawnFrom(e, lr, e.emitted, age, time - tk, tk / time);
           };
           if (!(spec.countDeviation > 0)) {
-            const tot = f32(f32(rem * f32(1 / fdt)) * f32(e.acc + cf)), n = Math.max(0, Math.floor(tot));
-            let t = (1 - e.acc) * iv;
-            for (let k = 0; k < n; k++, t += iv) emit(Math.min(t, fdt));
+            const tot = f32(f32(rem * f32(1 / time)) * f32(e.acc + cf)), n = Math.max(0, Math.floor(tot));
+            let t = f32(f32(1 - e.acc) * iv);
+            for (let k = 0; k < n; k++, t = f32(t + iv)) emit(t = Math.min(t, time));
             e.acc = tot - Math.floor(tot);
           } else {
             // count deviation jitters the spacing of each particle
@@ -651,7 +651,8 @@ class LayerSim {
         if (ev.metric === 'Time') m = dt;
         else if (ev.metric === 'Distance') {
           const p = this.getAt(i, ev.posField), q = this.getAt(i, ev.prevField);
-          m = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+          const [x, y, z] = p.map((v, k) => f32(v - q[k]));
+          m = Math.sqrt(f32(f32(f32(x * x) + f32(y * y)) + f32(z * z)));
         } else break;
         let flux = 1;
         if (ev.flux) {
@@ -659,7 +660,7 @@ class LayerSim {
           flux = ev.flux.sample([ev.tile <= 1 ? Math.min(x, 1) : x - Math.floor(x)])[0];
           if (!(flux >= 1e-8)) break;
         }
-        const count = f32(f32(flux / ev.interval) * f32(m));
+        const count = f32(f32(flux / f32(ev.interval)) * f32(m));
         if (!(count > 1e-10 && count < 1e5)) break;
         const acc0 = this.getAt(i, ev.accField)[0], tot = f32(acc0 + count), n = Math.floor(tot);
         this.setAt(i, ev.accField, [tot - n]);
