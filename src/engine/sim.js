@@ -10,6 +10,7 @@
 // particles at even sub-frame instants, flux-modulated by an attribute and/or a curve.
 import { TurbulenceSampler } from './curves.js';
 
+const f32 = Math.fround;
 const MAX = 20000;      // per-layer particle cap
 
 // Collision surface properties the engine uses when the scene supplies none
@@ -195,7 +196,7 @@ class LayerSim {
       if (rd && !rolls.has(id)) rolls.set(id, 1 + (rng() * 2 - 1) * rd);
       delay += d * (rd ? rolls.get(id) : 1);
     }
-    let dur = spec.duration;
+    let dur = f32(spec.duration);
     if (isFinite(dur) && dur > 0 && spec.durationDeviation > 0) dur *= 1 + (rng() - 0.5) * spec.durationDeviation;
     let rate = spec.count;
     if (!spec.infinite && spec.totalMode && dur > 0) {
@@ -301,8 +302,10 @@ class LayerSim {
       }
       // CActionInstanceParticleSpawnerBaseStream
       if (fdt > 0) {
-        const cf = this._attrFlux(spec) * this._curveFlux(e, fdt) * e.rate * lf;
-        const rem = Math.min(fdt, e.duration - e.age);
+        // single precision, as in the engine: it decides whether a particle due at the
+        // very end of the emission still comes
+        const cf = f32(f32(this._attrFlux(spec) * lf * f32(this._curveFlux(e, fdt))) * f32(e.rate));
+        const rem = f32(Math.min(fdt, e.duration - e.age));
         if (cf > 1e-10 && rem > 0) {
           const iv = fdt / cf;
           const emit = (tk) => {
@@ -310,7 +313,7 @@ class LayerSim {
             this.spawnFrom(e, lr, e.emitted, tk + e.age, fdt - tk, tk / fdt);
           };
           if (!(spec.countDeviation > 0)) {
-            const tot = rem / fdt * (e.acc + cf), n = Math.max(0, Math.floor(tot));
+            const tot = f32(f32(rem * f32(1 / fdt)) * f32(e.acc + cf)), n = Math.max(0, Math.floor(tot));
             let t = (1 - e.acc) * iv;
             for (let k = 0; k < n; k++, t += iv) emit(Math.min(t, fdt));
             e.acc = tot - Math.floor(tot);
@@ -327,7 +330,7 @@ class LayerSim {
           }
         }
       }
-      e.age += fdt;
+      e.age = f32(e.age + f32(fdt));
       if (e.age >= e.duration) done.push(e);
     }
     if (done.length) this.emissions = this.emissions.filter((e) => !done.includes(e));
