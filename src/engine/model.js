@@ -242,6 +242,10 @@ function buildLayer(ctx, desc, spawner) {
     if (targets.length) events[ed.props.EventName] = (events[ed.props.EventName] || []).concat(targets);
   }
 
+  // the last piece of a life is only gone through where something can ask for it
+  const asks = (list) => list.some((e) => e.type === 'collide' || (e.type === 'spawner' && !e.localSpawn) || (e.children && asks(e.children)));
+  const endsInFull = (desc.props.CustomEvents || []).some((r) => deref(doc, r)?.props.EventName) || asks(evolvers);
+
   // ---- renderers (flattened) ----
   const renderers = [];
   collectRenderers(doc, deref(doc, desc.props.Renderer), renderers, fieldIndex);
@@ -273,7 +277,7 @@ function buildLayer(ctx, desc, spawner) {
     isChild: !spawner,
     fields, fieldIndex, stride,
     prevFields: [...prevFields].map(([name, pos]) => [pos, name]),   // [positionField, "__prev:<field>"]
-    samplers, spawnScript, evolvers, events, renderers,
+    samplers, spawnScript, evolvers, events, renderers, endsInFull,
     // PostEval runs after placement and inherited velocity (FUN_1807323f0)
     postEval: !!(spawnScript && spawnScript.prog.entry === 'Eval' && spawnScript.prog.funcs.has('PostEval')),
     spawn: spawner ? spawnSpec(ctx, spawner) : null,
@@ -418,7 +422,7 @@ function buildEvolver(lc, ev, out) {
         lc.addField(countField, 1);
         const posField = fieldName(ev.props.PositionField, 'Position');
         out.push({
-          type: 'spawner', child, posField, prevField: lc.prevOf(posField, ev.props.LocalSpaceSpawn === true),
+          type: 'spawner', child, localSpawn: ev.props.LocalSpaceSpawn === true, posField, prevField: lc.prevOf(posField, ev.props.LocalSpaceSpawn === true),
           metric: toSym(ev.props.SpawnMetric) || 'Distance',
           interval: Math.max(num(ev.props.SpawnInterval, 0.1), 1e-5),
           firstDelay: Math.min(Math.max(num(ev.props.FirstSpawnDelay, 1), 0), 1),   // fraction of one interval

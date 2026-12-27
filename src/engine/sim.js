@@ -120,8 +120,6 @@ export class System {
   }
 }
 
-const hasTrail = (list) => list.some((ev) => ev.type === 'spawner' || (ev.children && hasTrail(ev.children)));
-
 class LayerSim {
   constructor(layer, rng) {
     this.L = layer; this.rng = rng;
@@ -485,11 +483,10 @@ class LayerSim {
 
   /* Age + evolve. Newborns use their own in-frame dt; `bornOnly` runs just them. Every
      frame adds dt / Life to LifeRatio in single precision, and a particle dies once that
-     reaches 1. In a layer with events or a trail it first evolves through what was left of
+     reaches 1. In a layer with events, a trail or collisions it first evolves through what was left of
      its life, so OnDeath and the trail see where it really ended. */
   update(dt, bornOnly) {
     const L = this.L;
-    const full = this._endsInFull ??= Object.keys(L.events || {}).length > 0 || hasTrail(L.evolvers);
     if (!bornOnly) this._bornPending = false;
     // old particles skip an evolver's frames by its UpdateRate, counted per layer
     let round = null;
@@ -502,7 +499,7 @@ class LayerSim {
       if (!born && round === null) round = this._rounds = (this._rounds ?? -1) + 1;
       this._round = born ? 0 : round;
       if (lifeRatio >= 1) {
-        if (full) {
+        if (L.endsInFull) {
           const rest = Math.max(0, (1 - lifeRatio) * life + pdt);
           this.setAt(i, 'Age', [life]); this.setAt(i, '__lr', [1]);
           this.runEvolvers(L.evolvers, i, rest, 1, this.bindCtx(i, rest, 1));
