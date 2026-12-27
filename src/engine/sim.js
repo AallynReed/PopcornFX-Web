@@ -120,6 +120,8 @@ export class System {
   }
 }
 
+const hasTrail = (list) => list.some((ev) => ev.type === 'spawner' || (ev.children && hasTrail(ev.children)));
+
 class LayerSim {
   constructor(layer, rng) {
     this.L = layer; this.rng = rng;
@@ -187,6 +189,7 @@ class LayerSim {
   savePrev(i) { for (const [pf, name] of this._prev) this.setAt(i, name, this.getAt(i, pf)); }
 
   field(name) { return this.L.fieldIndex[name]; }
+  lifeRatio(i) { return this.getAt(i, '__lr')[0]; }
 
   // Start an emission of `spec` at world `origin` (null -> the moving emitter),
   // optionally seeding spawned particles with an inherited velocity and turning them by
@@ -478,7 +481,7 @@ class LayerSim {
       if (t.spec.group && picks.get(t.spec.group.id) !== t.spec.group.alt) continue;
       if (!snap) {
         snap = {}; for (const f of this.L.fields) snap[f.name] = this.getAt(i, f.name);
-        snap.LifeRatio = [snap.Age[0] / (snap.Life[0] || 1)];
+        snap.LifeRatio = [this.lifeRatio(i)];
         if (over) Object.assign(snap, over);
       }
       let vel0 = null;
@@ -491,22 +494,37 @@ class LayerSim {
     }
   }
 
-  // Age + evolve. Newborns use their own in-frame dt; `bornOnly` runs just them.
+  /* Age + evolve. Newborns use their own in-frame dt; `bornOnly` runs just them. Every
+     frame adds dt / Life to LifeRatio in single precision, and a particle dies once that
+     reaches 1. In a layer with events or a trail it first evolves through what was left of
+     its life, so OnDeath and the trail see where it really ended. */
   update(dt, bornOnly) {
     const L = this.L;
+    const full = this._endsInFull ??= Object.keys(L.events || {}).length > 0 || hasTrail(L.evolvers);
     if (!bornOnly) this._bornPending = false;
+    // old particles skip an evolver's frames by its UpdateRate, counted per layer
+    let round = null;
     for (let i = 0; i < this.count; i++) {
       const born = this.getAt(i, '__born')[0] > 0;
       if (bornOnly && !born) continue;
       const pdt = born ? this.getAt(i, '__dt')[0] : dt;
-      const age = this.getAt(i, 'Age')[0] + pdt;
-      const life = this.getAt(i, 'Life')[0] || 1;
-      if (age >= life) { this.fireEvent('OnDeath', i); this.kill(i); i--; continue; }
-      this.setAt(i, 'Age', [age]);
-      const lifeRatio = age / life;
+      const life = this.getAt(i, 'Life')[0] || 1, inv = f32(1 / life);
+      const lifeRatio = f32((born ? 0 : this.lifeRatio(i)) + f32(inv * f32(pdt)));
+      if (!born && round === null) round = this._rounds = (this._rounds ?? -1) + 1;
+      this._round = born ? 0 : round;
+      if (lifeRatio >= 1) {
+        if (full) {
+          const rest = Math.max(0, (1 - lifeRatio) * life + pdt);
+          this.setAt(i, 'Age', [life]); this.setAt(i, '__lr', [1]);
+          this.runEvolvers(L.evolvers, i, rest, 1, this.bindCtx(i, rest, 1));
+          this.fireEvent('OnDeath', i);
+        }
+        this.kill(i); i--; continue;
+      }
+      this.setAt(i, 'Age', [lifeRatio * life]); this.setAt(i, '__lr', [lifeRatio]);
       const ctx = this.bindCtx(i, pdt, lifeRatio);
       this.runEvolvers(L.evolvers, i, pdt, lifeRatio, ctx);
-      if (ctx._dead) { this.fireEvent('OnDeath', i); this.kill(i); i--; continue; }
+      if (ctx._dead || this.lifeRatio(i) > 1) { this.fireEvent('OnDeath', i); this.kill(i); i--; continue; }
       // safety: cull runaways (data-stiff springs diverge under explicit integration)
       const pp = this.getAt(i, 'Position');
       if (!isFinite(pp[0]) || !isFinite(pp[1]) || !isFinite(pp[2]) ||
@@ -519,7 +537,10 @@ class LayerSim {
   // A kill() does not stop the frame: the engine runs every remaining evolver (so a later
   // trail Spawner still emits) and removes the particle in its post pass.
   runEvolvers(list, i, dt, lifeRatio, ctx) {
-    for (const ev of list) this.runEvolver(ev, i, dt, lifeRatio, ctx);
+    for (const ev of list) {
+      if (!ev.every || this._round % ev.every === 0) this.runEvolver(ev, i, dt, lifeRatio, ctx);
+      else if (ev.children) this.runEvolvers(ev.children, i, dt, lifeRatio, ctx);
+    }
   }
 
   runEvolver(ev, i, dt, lifeRatio, ctx) {
@@ -578,10 +599,10 @@ class LayerSim {
       }
       case 'field': {
         if (ev.curve.valid === false) break;
-        // the engine's LifeRatio/InvLife streams are ours as Age/Life
+        // InvLife is ours as Life
         if (ev.field === 'LifeRatio' || ev.field === 'InvLife') {
           const v = ev.curve.sample([lifeRatio])[0], life = this.getAt(i, 'Life')[0] || 1;
-          if (ev.field === 'LifeRatio') this.setAt(i, 'Age', [v * life]);
+          if (ev.field === 'LifeRatio') this.setAt(i, 'Age', [v * life]), this.setAt(i, '__lr', [v]);
           else if (v > 0) this.setAt(i, 'Life', [1 / v]), this.setAt(i, 'Age', [lifeRatio / v]);
           break;
         }
@@ -791,7 +812,7 @@ class LayerSim {
           }
           // the response writes LifeRatio = 1, which the post-evolve kill (> 1) lets through:
           // the particle shows at the contact point this frame and dies at the next pre-kill
-          if (die) { this.setAt(i, 'Age', this.getAt(i, 'Life')); break; }
+          if (die) { this.setAt(i, 'Age', this.getAt(i, 'Life')); this.setAt(i, '__lr', [1]); break; }
           P0 = Pn; P1 = P; rdt = rem;
         }
         break;
@@ -948,7 +969,7 @@ class LayerSim {
         const p = self._ctx._parent;
         if (!p) return [0, 0, 0];
         if (p.snap) return p.snap[name] || [0, 0, 0];
-        if (name === 'LifeRatio') return [p.ls.getAt(p.i, 'Age')[0] / (p.ls.getAt(p.i, 'Life')[0] || 1)];
+        if (name === 'LifeRatio') return [p.ls.lifeRatio(p.i)];
         return p.ls.getAt(p.i, name);
       },
       spawnerField(name) {

@@ -16,10 +16,10 @@ import { AnimTrackSampler, CurveSampler, DoubleCurveSampler, ShapeSampler, Turbu
 
 const FIELD_COMP = { float: 1, float2: 2, float3: 3, float4: 4, int: 1, int2: 2, int3: 3, int4: 4 };
 // Built-in fields every layer has, with default component counts. The __ fields are
-// runtime bookkeeping: per-particle random seed, spawner LifeRatio/EmittedCount/Age,
+// runtime bookkeeping: LifeRatio, per-particle random seed, spawner LifeRatio/EmittedCount/Age,
 // a flag + in-frame dt for particles still in their spawn frame, and the SelfID /
 // ribbon group (spawner or parent) that ribbons link by.
-const BUILTINS = { Life: 1, Age: 1, Position: 3, Velocity: 3, Size: 2, Color: 4, Rotation: 1, TextureID: 1, __rand: 1, __sLR: 1, __sEC: 1, __sAge: 1, __born: 1, __dt: 1, __sid: 1, __grp: 1 };
+const BUILTINS = { Life: 1, Age: 1, __lr: 1, Position: 3, Velocity: 3, Size: 2, Color: 4, Rotation: 1, TextureID: 1, __rand: 1, __sLR: 1, __sEC: 1, __sAge: 1, __born: 1, __dt: 1, __sid: 1, __grp: 1 };
 
 // Billboard mode -> renderer geometry program:
 // 0 screen-aligned, 1 viewpos-aligned, 2 axis-stretched, 3 axis-spheroidal, 4 planar, 5 capsule
@@ -296,8 +296,13 @@ function samplerFor(doc, ref, rng) {
 }
 
 function addEvolver(lc, ev, out) {
-  if (!ev) return;
-  if (ev.props && ev.props.Active === false) return; // disabled in the editor
+  if (!ev || (ev.props && ev.props.Active === false)) return; // disabled in the editor
+  const n = out.length, every = { Rate_Half: 2, Rate_Quarter: 4, Rate_Eighth: 8 }[toSym(ev.props.UpdateRate)] ?? 1;
+  buildEvolver(lc, ev, out);
+  if (every > 1) for (const e of out.slice(n)) e.every = every;
+}
+
+function buildEvolver(lc, ev, out) {
   const { ctx, fieldIndex } = lc;
   const { doc, rng } = ctx;
   switch (ev.className) {

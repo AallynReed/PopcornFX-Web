@@ -200,7 +200,7 @@ export class FramePacker {
       if (r._remap) {
         cursor = r.alphaCursorField && ls.field(r.alphaCursorField)
           ? (ls.getAt(i, r.alphaCursorField)[0] || 0)
-          : (ls.getAt(i, 'Age')[0] / (ls.getAt(i, 'Life')[0] || 1));
+          : ls.lifeRatio(i);
       }
       if (depths) depths[o / FLOATS_PER_INSTANCE] = sortKey[i];
       inst[o++] = p[0]; inst[o++] = p[1]; inst[o++] = p[2];
@@ -270,7 +270,7 @@ export class FramePacker {
     }
     const alen = r._atlas ? r._atlas.length : 0;
     const row = RIB_ROWS[(r.flipU ? 1 : 0) + (r.flipV ? 2 : 0) + (r.rotateTexture ? 4 : 0)];
-    const lifeRatio = (i) => ls.getAt(i, 'Age')[0] / (ls.getAt(i, 'Life')[0] || 1);
+    const lifeRatio = (i) => ls.lifeRatio(i);
     const readU = r.textureUField === 'LifeRatio' ? lifeRatio
       : r.textureUField && ls.field(r.textureUField) ? (i) => ls.getAt(i, r.textureUField)[0] : null;
     const axisOk = r.axisField && ls.field(r.axisField);
