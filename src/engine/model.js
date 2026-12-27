@@ -561,6 +561,7 @@ function collideSpec(p, physics, collider, lc) {
     stopFinal: p.StopIfFinalIterationHits === true,
     event: typeof p.EventOnCollide === 'string' && p.EventOnCollide ? p.EventOnCollide : 'OnCollide',
     eventPostVel: p.EventUsesPostContactVelocity === true,
+    eventFrame: toSym(p.EventTransformsMode) || 'ContactSurface',
     mass: physics ? num(p.Mass, 1) : num(p.DefaultMass, 1),
     posField,
     velField: fieldName(p.VelocityField, 'Velocity'),

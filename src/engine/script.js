@@ -70,6 +70,7 @@ function tokenize(src) {
       // one dot at most: "0.5.0" is the swizzle .0 of 0.5, so 0
       const text = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(i, i + 64))[0], numv = Number(text);
       let j = i + text.length;
+      if (/[eE]/.test(src[j] || '')) j++;   // "0.5e" is 0.5
       const fsuf = j < n && (src[j] === 'f' || src[j] === 'F') && !/[A-Za-z0-9_]/.test(src[j + 1] || '');
       toks.push({ t: 'num', v: numv, int: !fsuf && !/[.eE]/.test(text) });
       if (fsuf) j++; // C float suffix

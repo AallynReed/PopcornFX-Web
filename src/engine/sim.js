@@ -162,27 +162,11 @@ class LayerSim {
       this.setAt(i, n, [x * r0[0] + y * r1[0] + z * r2[0], x * r0[1] + y * r1[1] + z * r2[1], x * r0[2] + y * r1[2] + z * r2[2]]);
     }
   }
-  /* Oriented spawn matrix for a trail child (Y-up frame): FUN_180608690 with a forward
-     axis only, FUN_180608320 with forward + up. Z = normalize(forward); with no up axis,
-     Y = world Y minus its forward part (Z nudged by 0.01 so a vertical forward still
-     resolves), X = cross(Y, Z); with one, X = normalize(cross(up, Z)), Y = cross(Z, X).
-     No usable forward axis: the engine spawns unrotated. */
+  // Spawn frame of an oriented trail's child, from the parent's axes
   spawnBasis(i, ev) {
-    const fi = this.field(ev.fwdField);
-    if (!fi || fi.comp < 3) return null;
-    const f0 = this.getAt(i, ev.fwdField), fl = Math.hypot(f0[0], f0[1], f0[2]);
-    if (!(fl > 3.2e-7)) return null;
-    const f = [f0[0] / fl, f0[1] / fl, f0[2] / fl];
-    const ui = ev.upField && this.field(ev.upField);
-    const norm = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    if (ui && ui.comp >= 3) {
-      const u = norm(this.getAt(i, ev.upField));
-      const x = norm(cross(u, f));
-      return [x, cross(f, x), f];
-    }
-    const y = norm([-f[0] * f[1], (f[2] + 0.01) * f[2] + f[0] * f[0], -(f[2] + 0.01) * f[1]]);
-    return [cross(y, f), y, f];
+    const axis = (n) => { const fi = n && this.field(n); return fi && fi.comp >= 3 && (fi.decl != null || n === 'Position') ? this.getAt(i, n) : null; };
+    const front = axis(ev.fwdField), up = axis(ev.upField);
+    return front ? facing(front, up) : up ? standing(up) : null;
   }
 
   // last frame's value of every position field a collision or trail spawner reads
@@ -195,7 +179,7 @@ class LayerSim {
   // optionally seeding spawned particles with an inherited velocity and turning them by
   // `rot` (a trigger's axes). `rolls` shares each action node's random delay between
   // the spawners one start of it reaches. `first`: the effect itself starts.
-  queueEmission(spec, origin, vel0, parentSnap, rolls = new Map(), rot = null, first = false) {
+  queueEmission(spec, origin, vel0, parentSnap, rolls = new Map(), rot = null, first = false, ago = 0) {
     if (this.emissions.length >= MAX_EMISSIONS) return;
     const rng = this.rng;
     const waits = spec.delays.map(([d, rd, id, own, top]) => {
@@ -210,7 +194,7 @@ class LayerSim {
     }
     this.emissions.push({
       id: -(++this.sys.nextId), spec, duration: dur, burst: dur === 0, rate,
-      waits, due: null, own: false, age: 0,
+      waits, ago, due: null, own: false, age: 0,
       acc: 1 - spec.firstDelay, roll: -1, emitted: 0,
       origin: origin ? [origin[0], origin[1], origin[2]] : null,
       vel0: vel0 || null,
@@ -227,8 +211,9 @@ class LayerSim {
   _wait(e) {
     if (!e.waits.length) return false;
     const [delay, own, top] = e.waits.shift();
-    e.due = f32((top ? this.sys._from : this.sys._now) + f32(delay)); e.own = own;
-    return true;
+    e.due = f32((top ? this.sys._from : this.sys._now) + f32(delay - e.ago)); e.own = own;
+    e.ago = Math.max(this.sys._now - e.due, 0);
+    return e.ago > 0 ? this._wait(e) : true;
   }
 
   _curveI(spec) {
@@ -305,11 +290,11 @@ class LayerSim {
       if (e.fresh) {
         e.fresh = false;
         if (this._wait(e)) continue;
-        fdt = 0;
+        fdt = e.ago;
       } else if (e.due !== null) {
         if (this.sys._from < e.due) continue;
         e.due = null;
-        if (!e.own) { if (this._wait(e)) continue; fdt = 0; }
+        if (!e.own) { if (this._wait(e)) continue; fdt = e.ago; }
       }
       const spec = e.spec;
       const lf = this._layerFlux(e);
@@ -469,13 +454,16 @@ class LayerSim {
   // The parent's fields are snapshotted so child spawn scripts can read parent.<field>
   // even after the parent dies, except through a folder, which passes none. OnSpawn
   // carries no velocity, so it inherits nothing. Each firing starts the action anew:
-  // one pick per random-children group, one roll per random delay.
-  fireEvent(name, i, at, over, rot = null) {
+  // one pick per random-children group, one roll per random delay. Children spawn in the
+  // frame `rot`, or facing along the particle's Velocity; OnSpawn's are not turned. `ago`:
+  // how far before the end of this frame it happened.
+  fireEvent(name, i, at, over, rot = null, ago = 0) {
     const targets = this.L.events && this.L.events[name];
     if (!targets) return;
     const pos = at && at.length >= 3 ? at : this.getAt(i, 'Position');
     const picks = pickAlternatives(targets.map((t) => t.spec), this.rng), rolls = new Map();
     let snap = null;
+    if (!rot && name !== 'OnSpawn') rot = facing(this.getAt(i, 'Velocity'));
     for (const t of targets) {
       const child = this.sys.layers[t.layer];
       if (!child) continue;
@@ -491,7 +479,7 @@ class LayerSim {
         const f = child.L.inheritVelocity;
         vel0 = [pv[0] * f, pv[1] * f, pv[2] * f];
       }
-      child.queueEmission(t.spec, pos, vel0, t.noParent ? null : snap, rolls, rot);
+      child.queueEmission(t.spec, pos, vel0, t.noParent ? null : snap, rolls, rot, false, ago);
     }
   }
 
@@ -809,7 +797,8 @@ class LayerSim {
           this.setAt(i, ev.posField, P);
           if (first) {
             if (this.field(ev.countField)) this.setAt(i, ev.countField, [this.getAt(i, ev.countField)[0] + 1]);
-            this.fireEvent(ev.event, i, Pn, { Velocity: ev.eventPostVel ? vPost : V });
+            const f = { ContactSurface: () => standing(N), PreContactVelocity: () => facing(V), PostContactVelocity: () => facing(vPost) }[ev.eventFrame];
+            this.fireEvent(ev.event, i, Pn, { Velocity: ev.eventPostVel ? vPost : V }, f ? f() : [[1, 0, 0], [0, 1, 0], [0, 0, 1]], rem);
           }
           // the response writes LifeRatio = 1, which the post-evolve kill (> 1) lets through:
           // the particle shows at the contact point this frame and dies at the next pre-kill
@@ -989,7 +978,7 @@ class LayerSim {
         const cond = args && args.length ? args[0][0] : 1;
         // a particle already killed this frame (LifeRatio past 1) triggers nothing
         if (!cond || self._ctx._dead) return;
-        const rot = args && args.length >= 3 ? triggerBasis(args[2], args[3]) : null;
+        const rot = args && args.length >= 3 ? facing(args[2], args[3]) : null;
         self.fireEvent(name, self._ctx._i, args && args.length >= 2 ? args[1] : null, null, rot);
       },
       rand(a, b) { return a + self.rng() * (b - a); },
@@ -1050,21 +1039,24 @@ function pickAlternatives(specs, rng) {
   return picks;
 }
 
-// A trigger's spawn frame, rows = where local X, Y, Z land: Z = axis1, and with axis2
-// X = normalize(cross(axis2, axis1)), Y = cross(Z, X) (FUN_180609570); with axis1 alone
-// the up is world Y, as for oriented trail spawns
-function triggerBasis(a1, a2) {
-  const norm = (v) => { const l = Math.hypot(v[0] || 0, v[1] || 0, v[2] || 0); return l > 1e-7 ? [v[0] / l, v[1] / l, v[2] / l] : null; };
-  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const z = a1 && norm(a1);
-  if (!z) return null;
-  const b = a2 && norm(a2);
-  if (b) {
-    const x = norm(cross(b, z));
-    return x ? [x, cross(z, x), z] : null;
+/* Spawn frames, rows = where local X, Y, Z land. `facing`: Z = front (world Z when it has
+   no length); with an up axis X = normalize(cross(up, Z)), else Y = world Y minus its part
+   along Z, with Z nudged by 0.01 so a vertical front still resolves. `standing`: Y = up. */
+const unit = (v, other) => { const l = Math.hypot(v[0] || 0, v[1] || 0, v[2] || 0); return l > 3.2e-7 ? [(v[0] || 0) / l, (v[1] || 0) / l, (v[2] || 0) / l] : other; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function facing(front, up) {
+  const z = unit(front, [0, 0, 1]);
+  if (up) {
+    const x = unit(cross(unit(up, [0, 1, 0]), z), [0, 0, 0]);
+    return [x, cross(z, x), z];
   }
-  const y = norm([-z[0] * z[1], (z[2] + 0.01) * z[2] + z[0] * z[0], -(z[2] + 0.01) * z[1]]);
-  return y ? [cross(y, z), y, z] : null;
+  const y = unit([-z[0] * z[1], (z[2] + 0.01) * z[2] + z[0] * z[0], -(z[2] + 0.01) * z[1]], [0, 0, 0]);
+  return [cross(y, z), y, z];
+}
+function standing(up) {
+  const y = unit(up, [0, 1, 0]);
+  const x = unit([(y[1] + 0.01) * y[1] + y[2] * y[2], -(y[1] + 0.01) * y[0], -y[2] * y[0]], [0, 0, 0]);
+  return [x, y, cross(x, y)];
 }
 
 function warnOnce(ls, phase, err) {
