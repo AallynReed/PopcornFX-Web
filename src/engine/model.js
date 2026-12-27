@@ -660,6 +660,14 @@ function dissolveWidth(v) {
   return m ? parseFloat(m[1]) : 0;
 }
 
+// a quad whose mode needs an axis the renderer doesn't name faces the screen instead
+function billboardMode(mode, props) {
+  const m = BB_MODE[mode] ?? 0;
+  return (m >= 2 && props.AxisField === '') || (m === 4 && !props.Axis2Field) ? 0 : m;
+}
+
+const draws = (material) => !/Distortion/i.test(toSym(material) || '');   // Trove never runs the distortion pass
+
 function collectRenderers(doc, node, out, fieldIndex, depth = 0, meshIndex = null) {
   if (!node || depth > 8) return;
   if (node.className === 'CParticleRenderer_List') {
@@ -669,13 +677,13 @@ function collectRenderers(doc, node, out, fieldIndex, depth = 0, meshIndex = nul
   if (node.className === 'CParticleRenderer_Billboard') {
     const mode = toSym(node.props.BillboardMode) || 'ScreenAlignedQuad';
     // the point billboarder is deprecated and has no kernel (CBillboarderPoint::vf20 is pure)
-    if (mode === 'ScreenPoint') return;
+    if (mode === 'ScreenPoint' || !draws(node.props.BillboardingMaterial)) return;
     out.push({
       kind: 'billboard',
       // PopcornFX v1 default billboard material is Additive (glow textures with a
       // black background omit BillboardingMaterial and rely on additive blending).
       material: toSym(node.props.BillboardingMaterial) || 'Additive',
-      mode: BB_MODE[mode] ?? 0,
+      mode: billboardMode(mode, node.props),
       modeName: mode,
       diffuse: node.props.Diffuse || null,
       atlas: node.props.AtlasDefinition || null,
@@ -702,6 +710,7 @@ function collectRenderers(doc, node, out, fieldIndex, depth = 0, meshIndex = nul
     return;
   }
   if (node.className === 'CParticleRenderer_Ribbon') {
+    if (!draws(node.props.BillboardingMaterial)) return;
     // WidthField is a HALF width; the Width prop only applies when WidthField is "".
     const wf = node.props.WidthField;
     out.push({

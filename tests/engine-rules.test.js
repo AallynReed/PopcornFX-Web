@@ -190,3 +190,18 @@ test('a last partial step is not carried once more', () => {
   // carried in the second and third frame, dead in the fourth
   assert.equal(system.layers[1].getAt(0, 'Position')[0], 2);
 });
+
+test('a quad without the axis its mode needs faces the screen', () => {
+  const mode = (body) => start('S', spawner('S', 'A'), layer('A', { renderer: 'R' }), obj('CParticleRenderer_Billboard', 'R', body)).system.layers[0].L.renderers[0].mode;
+  assert.equal(mode('BillboardMode = PlanarAlignedQuad;\nAxis2Field = "Up";'), 4);
+  assert.equal(mode('BillboardMode = PlanarAlignedQuad;'), 0);
+  assert.equal(mode('BillboardMode = VelocityAxisAligned;'), 2);
+  assert.equal(mode('BillboardMode = VelocityAxisAligned;\nAxisField = "";'), 0);
+});
+
+test('distortion draws nothing', () => {
+  for (const cls of ['CParticleRenderer_Billboard', 'CParticleRenderer_Ribbon']) {
+    const { system } = start('S', spawner('S', 'A'), layer('A', { renderer: 'R' }), obj(cls, 'R', 'BillboardingMaterial = AlphaBlend_Distortion;'));
+    assert.deepEqual(system.layers[0].L.renderers, []);
+  }
+});

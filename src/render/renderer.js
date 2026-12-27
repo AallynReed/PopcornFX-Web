@@ -121,7 +121,7 @@ uniform sampler2D uTex;
 uniform sampler2D uRemap;
 uniform sampler2D uDepth;
 uniform int uHasRemap;
-uniform int uKind;   // 0 alpha, 1 additive, 2 alphablend_additive, 3 additive_noalpha, 4 alpha-weighted add, 5 distortion
+uniform int uKind;   // 0 alpha, 1 additive, 2 alphablend_additive, 3 additive_noalpha, 4 alpha-weighted add
 uniform float uSoft;     // SoftnessDistance in world units; 0 = not a _Soft material
 uniform float uDissolve; // DissolveWidth from the renderer's UserData; 0 = plain alpha
 uniform vec2 uInvRes;
@@ -129,19 +129,6 @@ uniform vec2 uClip;  // near, far
 out vec4 frag;
 float linearZ(float z){ float n = uClip.x, f = uClip.y; return (2.0*n*f) / (f + n - (z*2.0 - 1.0)*(f - n)); }
 void main(){
-  if (uKind == 5) {
-    /* AlphaBlend_Distortion as Trove draws it (embedded HLSL 29/30, blend ONE,ONE): the
-       offset it computes is added as colour, C*C*(2*tex - 1)/depth in red and green and
-       C*C*tex.b/depth in blue, a faint glow; pixels behind the scene are dropped. */
-    vec4 tx = texture(uTex, vUV);
-    vec2 suv = gl_FragCoord.xy * uInvRes;
-    float scene = linearZ(texture(uDepth, suv).r), fz = linearZ(gl_FragCoord.z);
-    float df = clamp(0.75 * (scene - fz), 0.0, 1.0);
-    vec4 d = vColor * vec4(df, df, 1.0, 1.0) * (tx * vec4(2.0, 2.0, 1.0, 0.0) - vec4(1.00392, 1.00392, 0.0, -vColor.a)) / fz;
-    if (scene < fz || fz > linearZ(texture(uDepth, suv + vec2(d.x, -d.y) * 0.26).r)) discard;
-    frag = d * vColor;
-    return;
-  }
   vec4 t = mix(texture(uTex, vUV), texture(uTex, vUV2), vBlend);
   // the remapper REPLACES the sampled alpha before anything else consumes it
   float texA = t.a;
@@ -487,7 +474,7 @@ export class Renderer {
     if (kind === 1) gl.blendFunc(gl.ONE, gl.ONE);
     else if (kind === 2) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     else if (kind === 4) gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-    else if (kind === 3 || kind === 5) gl.blendFunc(gl.ONE, gl.ONE);
+    else if (kind === 3) gl.blendFunc(gl.ONE, gl.ONE);
     else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   }
 

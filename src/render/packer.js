@@ -7,12 +7,10 @@ import { IDENT3, add, axisAngle, basisFromForwardUp, cross, dist, eulerDeg, eule
 const WHITE = [1, 1, 1, 1];
 
 /* BillboardingMaterial -> blend kind (0 alpha, 1 additive, 2 alphablend+additive,
-   3 additive-noalpha, 4 alpha-weighted add, 5 distortion). Trove's D3D11 and GL renderers agree on
+   3 additive-noalpha, 4 alpha-weighted add). Trove's D3D11 and GL renderers agree on
    AlphaBlend_Additive*: billboards draw it SRC_ALPHA,ONE with no premultiply flag,
    ribbons ONE,INV_SRC_ALPHA. */
 export function blendKind(material, ribbon) {
-  // Distortion: billboards take the distortion shader (5); ribbons draw it plain, ONE,ONE
-  if (/Distortion/i.test(material)) return ribbon ? 3 : 5;
   if (/Additive_NoAlpha/i.test(material)) return 3;
   if (/^AlphaBlend_Additive/i.test(material)) return ribbon ? 2 : 4;
   if (/^Additive/i.test(material)) return 1;
@@ -28,7 +26,7 @@ export function blendKind(material, ribbon) {
    per frame over every live particle. */
 let sortIdx = new Int32Array(0), sortKey = new Float32Array(0);
 export function billboardOrder(ls, r, n, eye, viewDir) {
-  if (r._kind === 1 || r._kind === 3 || r._kind === 4 || r._kind === 5) return null;   // additive: order-free
+  if (r._kind === 1 || r._kind === 3 || r._kind === 4) return null;   // additive: order-free
   if (sortIdx.length < n) { sortIdx = new Int32Array(n); sortKey = new Float32Array(n); }
   const [vx, vy, vz] = viewDir;
   for (let i = 0; i < n; i++) {
@@ -146,8 +144,6 @@ export class FramePacker {
 
   billboards(ls, r, eye, viewDir, items) {
     const n = ls.count; if (!n) return;
-    // a planar quad with no Axis2Field has no axis stream and draws nothing (FUN_18085ff30)
-    if (r.mode === 4 && !(r.axis2Field && ls.field(r.axis2Field))) return;
     const inst = this.inst;
     let o = 0; const alen = r._atlas ? r._atlas.length : 0;
     const mode = r.mode;
@@ -186,7 +182,7 @@ export class FramePacker {
       } else if (mode === 4) {
         // raw axes: the height scales with |Axis2|; AxisField defaults to Velocity
         const a1 = r.axisField && ls.field(r.axisField) ? ls.getAt(i, r.axisField) : ls.getAt(i, 'Velocity');
-        const a2 = ls.getAt(i, r.axis2Field);
+        const a2 = ls.field(r.axis2Field) ? ls.getAt(i, r.axis2Field) : [0, 0, 0];
         ax = a1[0] || 0; ay = a1[1] || 0; az = a1[2] || 0;
         bx = a2[0] || 0; by = a2[1] || 0; bz = a2[2] || 0;
         /* The planar worker scales its X basis by 0.5*AxisScale and its Y by a flat 0.5

@@ -24,8 +24,6 @@ test('maps materials to blend kinds', () => {
   assert.equal(blendKind('AlphaBlend_Additive_Soft'), 4);
   assert.equal(blendKind('AlphaBlend_Additive_Soft', true), 2);
   assert.equal(blendKind('Additive_NoAlpha'), 3);
-  assert.equal(blendKind('AlphaBlend_Distortion'), 5);
-  assert.equal(blendKind('AlphaBlend_Distortion', true), 3);
 });
 
 test('alpha layers sharing a medium are depth-sorted together, as one batch', () => {
