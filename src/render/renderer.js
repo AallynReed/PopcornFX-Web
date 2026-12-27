@@ -1,6 +1,7 @@
 // WebGL2 renderer for the particle simulation: instanced billboards (all
 // PopcornFX billboarding modes), ribbons, and instanced real meshes.
 import { perspective, lookAt } from './glmath.js';
+import { dist } from './mat3.js';
 
 // Per-instance layout for billboards:
 //   center3, size2, color4, rot1, uvrect4, uvrect2_4, blend1, axis3, axis2_3, cursor1
@@ -276,6 +277,13 @@ void main(){
 }`;
 export const MESH_FLOATS_PER_INSTANCE = 16; // basis 9, center 3, color 4
 
+/* Batches run by DrawOrder, then far to near whatever their material, so a glow behind
+   smoke is covered by it. A batch is as far as its nearest layer's bounds centre. */
+export function batchOrder(items, eye) {
+  const far = new Map(items.map((it) => [it, Math.min(...it.centers.map((c) => dist(c, eye)))]));
+  return [...items].sort((a, b) => ((a.drawOrder || 0) - (b.drawOrder || 0)) || (far.get(b) - far.get(a)));
+}
+
 // Capsule: 4 triangles over 6 roles (the engine's index list), role + diagonal UV per
 // vertex: the +S edge maps to (1,1), -S to (0,0), the top tip (1,0), the bottom tip (0,1).
 const CAPSULE_UV = [[1, 1], [1, 1], [0, 0], [0, 0], [1, 0], [0, 1]];
@@ -495,16 +503,7 @@ export class Renderer {
 
     // opaque (lit solid) meshes first with depth write, then everything else sorted
     const solid = items.filter((d) => d.type === 'mesh' && d.lit);
-    /* Batch order, as CRenderList::Render (FUN_1803427d0) keys it: DrawOrder first; within
-       one DrawOrder, materials with SortMode BackToFront (every alpha-blended kind) add
-       -distance^2 from the camera to the batch position in the low bits, so additive
-       batches (no sort, low bits 0) go first and blended ones follow farthest first. */
-    const d2 = (d) => d.center ? (d.center[0] - eye[0]) ** 2 + (d.center[1] - eye[1]) ** 2 + (d.center[2] - eye[2]) ** 2 : 0;
-    const sorted = (d) => d.kind === 0 || d.kind === 2 || d.kind === 4;
-    const trans = items.filter((d) => !(d.type === 'mesh' && d.lit)).sort((a, b) =>
-      ((a.drawOrder || 0) - (b.drawOrder || 0)) ||
-      ((sorted(a) ? 1 : 0) - (sorted(b) ? 1 : 0)) ||
-      (sorted(a) ? d2(b) - d2(a) : 0));
+    const trans = batchOrder(items.filter((d) => !(d.type === 'mesh' && d.lit)), eye);
 
     /* The opaque geometry is drawn twice: once into the offscreen target purely to
        fill a depth texture the particle shader can sample, then again on screen for

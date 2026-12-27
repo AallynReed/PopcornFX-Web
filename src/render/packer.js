@@ -59,8 +59,7 @@ function mergeBatch(list) {
   refs.sort((a, b) => b[0].depths[b[1]] - a[0].depths[a[1]]);
   const instances = new Float32Array(refs.length * FLOATS_PER_INSTANCE);
   refs.forEach(([it, k], j) => instances.set(it.instances.subarray(k * FLOATS_PER_INSTANCE, (k + 1) * FLOATS_PER_INSTANCE), j * FLOATS_PER_INSTANCE));
-  const center = [0, 1, 2].map((c) => list.reduce((s, it) => s + it.center[c], 0) / list.length);
-  return { ...list[0], instances, count: refs.length, depths: null, center };
+  return { ...list[0], instances, count: refs.length, depths: null, centers: list.flatMap((it) => it.centers) };
 }
 
 // Centre of a layer's particle bounds: the batch position the engine sorts draws by.
@@ -223,7 +222,7 @@ export class FramePacker {
     // soft materials draw through Trove's soft pipeline, which has no dissolve term
     items.push({
       type: 'billboard', texture: r._tex, remapTexture: r._remap, kind: r._kind, mode, instances: inst.slice(0, o), count,
-      drawOrder: r.drawOrder, soft: r._soft, dissolve: r._soft ? 0 : r.dissolve, center: boundsCenter(ls, r.positionField),
+      drawOrder: r.drawOrder, soft: r._soft, dissolve: r._soft ? 0 : r.dissolve, centers: [boundsCenter(ls, r.positionField)],
       depths: depths && depths.slice(0, count),
       medium: [r.drawOrder, r.userData, r.material, r.diffuse, r.atlas, r.alphaRemap, r._soft, r.dissolve, mode].join('|').toLowerCase(),
     });
@@ -254,7 +253,7 @@ export class FramePacker {
     }
     const count = o / MESH_FLOATS_PER_INSTANCE;
     if (!count) return;
-    items.push({ type: 'mesh', geom: r._geom, texture: r._tex, lit: r._lit, kind: r._kind, instances: mbuf.slice(0, o), count, drawOrder: r.drawOrder, center: boundsCenter(ls, r.positionField) });
+    items.push({ type: 'mesh', geom: r._geom, texture: r._tex, lit: r._lit, kind: r._kind, instances: mbuf.slice(0, o), count, drawOrder: r.drawOrder, centers: [boundsCenter(ls, r.positionField)] });
   }
 
   ribbon(ls, r, eye, items) {
@@ -342,6 +341,6 @@ export class FramePacker {
       }
     }
     if (!o) return;
-    items.push({ type: 'ribbon', texture: r._tex, remapTexture: r._remap, kind: r._kind, soft: r._soft, repeat: r.repeat, correct: r.correct, rotate: r.rotateTexture, vertices: rib.slice(0, o), count: o / RIBBON_FLOATS_PER_VERT, drawOrder: r.drawOrder, center: boundsCenter(ls, r.positionField) });
+    items.push({ type: 'ribbon', texture: r._tex, remapTexture: r._remap, kind: r._kind, soft: r._soft, repeat: r.repeat, correct: r.correct, rotate: r.rotateTexture, vertices: rib.slice(0, o), count: o / RIBBON_FLOATS_PER_VERT, drawOrder: r.drawOrder, centers: [boundsCenter(ls, r.positionField)] });
   }
 }
