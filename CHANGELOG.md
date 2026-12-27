@@ -2,6 +2,33 @@
 
 All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+A second fidelity pass, checked by running thousands of Trove's effects beside the game's own particle engine.
+
+### Added
+
+- Script functions, constants and slips the engine accepts: the missing functions, and `pi`, `phi`, `infinity` and the axes winning over a local of the same name (the solarion basic shot).
+- Meshes picked by `MeshId`, moved by `PositionOffsetField`.
+- Attribute defaults stay within their declared minimum and maximum.
+- Localspace layers with `UseEffectTransforms` off work in the place and turn their event happened at.
+
+### Changed
+
+- Batches of one draw order draw far to near whatever their material, as in game. Additive ones used to go first.
+- `AlphaBlend_Distortion` draws nothing. Trove never runs the pass that would draw it.
+- Spawners and delays start, streams and trails count, and particles age and end on the same frame as in game, in single precision.
+- Shapes sample the way the engine does.
+- Root layers no longer inherit the emitter's velocity: the game never passes it one.
+
+### Fixed
+
+- Event children turn to their parent's direction.
+- Streams on a moving emitter whose particles follow it bunch up as in game instead of spreading over its way.
+- Planar and axis-aligned billboards without the axis field they need face the screen instead of vanishing.
+- A turned ribbon texture that follows a field ignored `FlipU` and `FlipV`, and pieces of an animated one took the wrong picture of the atlas.
+- A negative `TextureID` shows the first picture of the atlas.
+
 ## [0.3.0] - 2026-09-27
 
 A fidelity pass against the PopcornFX 1.13.5 engine and Trove's renderer, checked with the engine's own script compiler.

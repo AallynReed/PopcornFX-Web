@@ -54,8 +54,8 @@ A few consequences that look like bugs but aren't:
 
 - Vertex colours are not clamped. Trove passes them as float4, so a channel above 1 brightens the texel and only the render target clamps.
 - A billboard without a diffuse texture draws nothing, because the game would show a debug sprite it never ships.
-- Additive materials are unsorted. Alpha-blended billboards that share a DrawOrder, material and textures are merged into one batch and sorted back to front along the view axis, as Trove's render mediums are. `SortMode` is ignored, as Trove ignores it.
-- `Additive_NoAlpha` ignores texture alpha entirely, and `AlphaBlend_Distortion` adds a faint glow rather than bending the scene, as Trove's distortion shader does without a scene to bend.
+- Batches run by DrawOrder, then far to near whatever their material, so smoke in front of a glow covers it. Particles of additive materials are unsorted. Alpha-blended billboards that share a DrawOrder, material and textures are merged into one batch and sorted back to front along the view axis, as Trove's render mediums are. `SortMode` is ignored, as Trove ignores it.
+- `Additive_NoAlpha` ignores texture alpha entirely, and `AlphaBlend_Distortion` draws nothing, because Trove never runs its distortion pass.
 - A script naming a field, attribute or sampler its layer lacks does not run, and a file holding `Infinity` or `-1.#IND` is cut short at that object.
 
 When changing behaviour, cite the source (a decompiled function, a shader, or an editor comparison) next to the change, and run `npm run corpus` against a real pack to catch regressions across thousands of effects.
